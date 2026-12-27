@@ -1,5 +1,5 @@
 extends RefCounted
-## Level 3. Plaza -> lobby (red) -> lift -> offices (switch, blue) -> lift -> suite (yellow) -> roof and the Landlord.
+## Level 7. Plaza -> lobby (red) -> lift -> offices (switch, blue) -> lift -> suite (yellow) -> roof and the Landlord.
 
 static func build(l: LevelData) -> void:
 	l.setup("PENTHOUSE", 102, 70)

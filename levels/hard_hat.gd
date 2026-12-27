@@ -1,5 +1,5 @@
 extends RefCounted
-## Level 5. Building site, always upwards: site -> office (red) -> first deck and girders (blue) -> second deck (hoist gate) -> top deck, two Foremen.
+## Level 6. Building site, always upwards: site -> office (red) -> first deck and girders (blue) -> second deck (hoist gate) -> top deck, two Foremen.
 
 static func build(l: LevelData) -> void:
 	l.setup("HARD HAT", 64, 56)

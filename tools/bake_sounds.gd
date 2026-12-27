@@ -19,16 +19,17 @@ const S := {
 	drink=[0.6, 0.6, 0.15, 400, 700, 0.3, 5, 1.0, 0], spawn=[0.7, 0.2, 0.4, 200, 900, 0.7, 4, 1.5, 0],
 	punch=[0.16, 0.9, 0.16, 170, 70, 1.0, 22, 2.5, 0], flame=[0.42, 1.3, 0.14, 90, 60, 0.3, 6, 2.0, 0], thunk=[0.3, 0.7, 0.2, 260, 70, 1.2, 14, 3.0, 0],
 	rail=[0.9, 0.7, 0.6, 1900, 60, 1.1, 5, 3.0, 1], power=[1.4, 0.4, 0.1, 40, 120, 1.2, 1.6, 2.5, 1], slot=[0.7, 0.3, 0.7, 900, 1300, 0.6, 4, 1.5, 1],
-	bounce=[0.08, 0.3, 0.6, 1500, 1200, 0.6, 40, 1.0, 0], frag=[0.35, 0.0, 0.5, 990, 660, 0.7, 8, 1.0, 1],
+	bounce=[0.08, 0.3, 0.6, 1500, 1200, 0.6, 40, 1.0, 0], siren=[1.6, 0.0, 0.5, 420, 760, 0.7, 0.6, 1.4, 1], thunder=[2.4, 1.9, 0.06, 70, 24, 1.0, 1.7, 4.0, 0],
+	frag=[0.35, 0.0, 0.5, 990, 660, 0.7, 8, 1.0, 1],
 }
 
 func _init() -> void:
 	DirAccess.make_dir_recursive_absolute("res://assets/snd")
 	var t := Time.get_ticks_msec()
 	var keys := S.keys()
-	var g := WorkerThreadPool.add_group_task(func(i): one(keys[i]) if i < keys.size() else (jet() if i == keys.size() else song()), keys.size() + 2)
+	var g := WorkerThreadPool.add_group_task(func(i): one(keys[i]) if i < keys.size() else [jet, song, rain, rumble][i - keys.size()].call(), keys.size() + 4)
 	WorkerThreadPool.wait_for_group_task_completion(g)
-	print("baked %d sounds in %d ms" % [keys.size() + 2, Time.get_ticks_msec() - t])
+	print("baked %d sounds in %d ms" % [keys.size() + 4, Time.get_ticks_msec() - t])
 	quit()
 
 func write(n: String, f: PackedFloat32Array, loop := false) -> void:
@@ -77,6 +78,38 @@ func jet() -> void:
 		lp += (rng.randf_range(-1, 1) - lp) * 0.12
 		out[i] = lp * 1.6 + sin(i * TAU * 70 / SR) * 0.15
 	write("jet", out, true)
+
+func loop(n: String, secs: float, f: Callable) -> void:
+	## The end fades into the beginning, so the loop has no click.
+	var cnt := int(secs * SR)
+	var fade := SR / 2
+	var raw := PackedFloat32Array()
+	raw.resize(cnt + fade)
+	for i in cnt + fade: raw[i] = f.call(i)
+	for i in fade: raw[i] = lerpf(raw[cnt + i], raw[i], float(i) / fade)
+	raw.resize(cnt)
+	write(n, raw, true)
+
+func rain() -> void:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 11
+	var st := [0.0, 0.0, 0.0]
+	loop("rain", 4.0, func(_i):
+		var x := rng.randf_range(-1, 1)
+		st[0] += (x - st[0]) * 0.45
+		st[1] += (st[0] - st[1]) * 0.03
+		if rng.randf() < 0.002: st[2] = rng.randf_range(0.2, 0.6)
+		st[2] *= 0.985
+		return (st[0] - st[1]) * 0.55 + st[2] * x * 0.6)
+
+func rumble() -> void:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 12
+	var st := [0.0, 0.0]
+	loop("rumble", 4.0, func(i):
+		st[0] += (rng.randf_range(-1, 1) - st[0]) * 0.035
+		st[1] += (st[0] - st[1]) * 0.05
+		return tanh((st[1] * 9.0 + sin(i * TAU * 31 / SR) * 0.25) * (1.2 + 0.5 * sin(i * TAU * 1.5 / SR))) * 0.85)
 
 func song() -> void:
 	## Eight bars of grimy industrial groove at 112 bpm, looped.

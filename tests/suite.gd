@@ -89,7 +89,7 @@ func flood(l: LevelData, keys: Array, boom: bool, gates := [], from = null, jet 
 	return seen
 
 func test_maps() -> void:
-	for id in Defs.CAMPAIGN + ["scrapyard"]:
+	for id in Defs.CAMPAIGN + Defs.ARENAS.keys():
 		var l := LevelData.load_level(id)
 		var nav := LevelBuild.nav(l)
 		for t in l.things:
@@ -118,12 +118,25 @@ func test_maps() -> void:
 		if t.type in ["pickup", "secret", "monster"]:
 			ok(all.has(l.cell_of(t.pos)), "%s %s unreachable at %s" % [t.type, t.get("kind", ""), t.pos / 2])
 	for id in Defs.CAMPAIGN: solve(id)
-	var a := LevelData.load_level("scrapyard")
-	var nav := LevelBuild.nav(a)
-	for s in a.spawns:
-		for t in a.things:
-			if t.type == "pickup" and not a.water_at(t.pos + Vector3.UP * 0.5):
-				ok(World.find_path(nav, s[0], t.pos).size() > 0 , "no route %s -> %s" % [s[0], t.kind])
+	for id in Defs.ARENAS:
+		var a := LevelData.load_level(id)
+		var nav := LevelBuild.nav(a)
+		ok(a.title == Defs.ARENAS[id], id + " is listed under its own name")
+		ok(a.spawns.size() >= 10 and a.areas.size() >= 7, id + " has enough spawns and named places")
+		var hop := flood(a, [], true, [], null, true)   # on foot, jumping, or with the jetpack
+		for s in a.spawns:
+			var c := a.sec_at(s[0])
+			ok(not c.is_empty() and c.hurt == 0 and c.water < c.f, "%s: bad spawn at %s" % [id, s[0] / 2])
+			for t in a.things:
+				if t.type == "pickup" and not a.water_at(t.pos + Vector3.UP * 0.5):
+					ok(arrives(nav, s[0], t.pos) or t.pos.y > 1 and hop.has(a.cell_of(t.pos)), "%s: no route %s -> %s at %s" % [id, s[0] / 2, t.kind, t.pos / 2])
+			for q in a.areas: ok(arrives(nav, s[0], a.areas[q]), "%s: no route to %s" % [id, q])
+	for id in Defs.CAMPAIGN: ok(Story.title(id) != "" and Story.text(id).length() > 200, "story page for " + id)
+
+func arrives(nav: AStar3D, from: Vector3, to: Vector3) -> bool:
+	## A path that ends where it should, not just as close as it gets.
+	var path := World.find_path(nav, from, to)
+	return path.size() > 0 and Vector2(path[-1].x - to.x, path[-1].z - to.z).length() < 2.1 and absf(path[-1].y - to.y) < 1.3
 
 func solve(id: String) -> void:
 	## Play the map as a logic puzzle: collect keys, press switches, ride lifts until nothing new opens.
@@ -374,6 +387,9 @@ func test_playthrough5() -> void:
 func test_playthrough6() -> void:
 	await pilot("hard_hat", [])
 
+func test_playthrough7() -> void:
+	await pilot("paper_trail", [])
+
 func target(kind: String, dist: float) -> Monster:
 	clear_monsters()
 	await put(w.level.at(16, 8), 180)
@@ -529,6 +545,199 @@ func test_guns() -> void:
 	p.unpack_status(kit)
 	ok(p.ammo.pistol == 30 and p.ammo.fuel == 0 and p.ammo.slugs == 0, "old kits load")
 
+func arena(map := "scrapyard") -> void:
+	main.make_world(map, "arena", 1, true)
+	w = main.world
+	w.my_pid = 1
+	p = w.add_player(1, "Tester", -1, 0)
+	main.attach_view(p)
+	cmd = [0, 0.0, 0.0, 0.0, 0.0, 0, 1, 0.0]
+	main.view.script_input = func():
+		cmd[7] = w.time
+		return cmd.duplicate()
+	w.respawn(p)
+	p.shield_t = 0.0
+	await ticks(3)
+
+func rival(pos: Vector3, yaw := PI) -> Player:
+	var q := w.add_player(w.next_bot, "Rival", -1, 0)
+	w.next_bot -= 1
+	q.global_position = pos
+	q.yaw = yaw
+	q.hp = 1
+	return q
+
+func test_water() -> void:
+	## Nobody hides under water for free.
+	await arena("high_tide")
+	var bed := w.level.at(13, 16)
+	await put(bed)
+	p.hp = 50
+	cmd[5] = Defs.B_CROUCH
+	for i in 300:
+		p.global_position = bed + Vector3.UP * 0.1
+		await ticks(1)
+	ok(p.hp in [45, 46], "five seconds under water cost %d health" % (50 - p.hp))
+	p.hp = 50
+	p.armor = 100
+	await ticks(130)
+	ok(p.hp < 50 and p.armor == 100, "armor does not help")
+	p.hp = 2
+	await ticks(200)
+	ok(not p.alive, "and it can kill")
+	cmd[5] = 0
+	await arena("high_tide")
+	p.hp = 50
+	await ticks(200)
+	ok(p.hp == 50, "dry land costs nothing")
+
+func test_score() -> void:
+	## Greetings, headshots, streaks and the score corner.
+	await arena()
+	var died := []
+	w.happened.connect(func(t, a): if t == "die": died.append(a))
+	var hud: Hud = main.view.hud
+	var at := w.level.at(12, 24)
+	await put(at, 180)
+	for c in [["head", 1.68], ["pistol", 0.9]]:
+		var q := rival(at + Vector3(0, 0, 4))
+		await ticks(2)
+		cmd[4] = atan2(at.y + c[1] - p.eye().y, 4.0)
+		await ticks(2)
+		p.weapon = 1
+		seed(5)
+		w.shoot(p, 1)
+		await ticks(2)
+		ok(not q.alive and died and died[-1][2] == c[0], "a shot at %.2f m counts as %s, got %s" % [c[1], c[0], died])
+		ok(hud.greet_t > 0 and hud.greet_sub == "Rival", "greeting: " + hud.greet_s)
+		ok(hud.greet_s in Defs.GREETS[c[0]] or hud.greet_s in Defs.MULTI.values(), "with fitting words")
+		w.emit("leave", [q.pid])
+	ok(hud.score_t > 5 and hud.scorer == 1, "standings pop up")
+	ok(p.frags == 2 and died[-1][3] == 2 and died[-1][4] == 2, "double kill and streak are counted: %s" % [died[-1]])
+	var foe := rival(at + Vector3(0, 0, 4))
+	w.explode(foe.center(), 100, 4, 1, "nade")
+	ok(died[-1][2] == "nade", "bombs are named")
+	var had := p.frags
+	w.kill_player(p, null, "acid")
+	ok(p.frags == had, "weather deaths cost no points")
+
+func test_chaos() -> void:
+	await arena("meltdown")
+	var c: Chaos = w.chaos
+	ok(c != null and c.open_air and not c.on, "chaos is off until the house rules switch it on")
+	await ticks(60 * 65)
+	ok(c.kind == "", "and stays off")
+	var yard := w.level.at(13, 25)
+	# Low gravity
+	await put(yard)
+	c.start("moon")
+	await ticks(200)
+	var y := p.global_position.y
+	var top := y
+	cmd[5] = Defs.B_JUMP
+	for i in 100:
+		await ticks(1)
+		top = maxf(top, p.global_position.y)
+	cmd[5] = 0
+	ok(top - y > 3, "moon jump %.1f m" % (top - y))
+	c.stop()
+	ok(w.pull == 1.0, "gravity comes back")
+	# Acid rain: outside hurts, inside does not
+	await put(yard)
+	p.hp = 100
+	c.start("acid")
+	await ticks(160)
+	ok(p.hp == 100, "the siren gives time to run")
+	await ticks(200)
+	var hp := p.hp
+	ok(hp < 97 and hp > 75, "acid burns outside, hp %d" % hp)
+	await put(w.level.at(29, 5))
+	hp = p.hp
+	await ticks(200)
+	ok(p.hp == hp, "a roof helps")
+	ok(c.shelter(yard).distance_to(yard) < 40, "bots know where to hide")
+	c.stop()
+	# Storm: wind pushes, lightning strikes near people outside
+	await put(yard)
+	var hits := [0]
+	w.happened.connect(func(t, _a): if t == "bolt": hits[0] += 1)
+	c.start("storm")
+	c.dir = Vector3.RIGHT
+	await ticks(190)
+	p.shield_t = 99
+	var x := p.global_position.x
+	await ticks(60)
+	ok(absf(p.global_position.x - x) > 1.0, "wind moves you %.1f m in a second" % (p.global_position.x - x))
+	for i in 400:
+		p.global_position = yard
+		await ticks(1)
+	ok(hits[0] >= 2, "%d lightning strikes" % hits[0])
+	c.stop()
+	# Blackout and quake
+	c.start("blackout")
+	await ticks(200)
+	ok(w.black, "lights go out")
+	var lamps := w.things.filter(func(t): return t and t.type == "light").size()
+	ok(lamps > 0, "there were lamps")
+	c.start("quake")
+	ok(not w.black, "one event at a time")
+	await put(yard)
+	var jolted := false
+	for i in 400:
+		await ticks(1)
+		if p.velocity.length() > 2: jolted = true
+	ok(jolted, "the ground throws people about")
+	await ticks(60 * 14)
+	ok(c.kind == "", "it ends by itself")
+	# Late joiners hear about it
+	c.start("acid")
+	ok(w.info_for(1).chaos[0] == "acid", "newcomers are told")
+	# No weather indoors
+	await arena("cold_cuts")
+	ok(not w.chaos.open_air, "no rain in the freezer")
+
+func test_dice() -> void:
+	await arena()
+	ok(p.cls == 0, "your own choice counts")
+	w.send_choice(2)
+	ok(p.cls == 0, "a new choice waits for the next life")
+	w.respawn(p)
+	ok(p.cls == 2 and p.hp == 85, "then it applies, health included")
+	w.send_choice(-1)
+	var seen := {}
+	var same := 0
+	for i in 40:
+		var was := p.cls
+		w.respawn(p)
+		seen[p.cls] = 1
+		if p.cls == was: same += 1
+	ok(seen.size() == 4 and same == 0, "own dice: every fighter turns up, never twice in a row")
+	w.send_choice(1)
+	w.dice = true
+	seen = {}
+	for i in 40:
+		w.respawn(p)
+		seen[p.cls] = 1
+	ok(seen.size() == 4, "house rule beats a favourite")
+	w.send_choice(99)
+	ok(p.choice == 3, "nonsense from the network is clamped")
+	# The match moves on to another map with everybody in it
+	Cfg.dice_all = false
+	Cfg.bots = 2
+	main.fill_arena()
+	p.frags = 7
+	var names := w.players.values().map(func(q): return q.pname)
+	var time := w.time
+	main.change_map("")
+	w = main.world
+	ok(w.level_id == "meltdown" and w.time >= time, "next map, clock keeps running")
+	ok(w.players.values().map(func(q): return q.pname) == names and w.players[1].frags == 0, "same people, fresh score")
+	main.view.script_input = func(): return cmd.duplicate()
+	await ticks(30)
+	ok(w.players.values().all(func(q): return q.alive), "everybody spawned")
+	for i in 4: main.change_map("")
+	ok(main.world.level_id == "scrapyard", "and round again")
+
 func test_dark() -> void:
 	await solo("blackout")
 	clear_monsters()
@@ -674,7 +883,7 @@ func test_campaign() -> void:
 	w = main.world
 	p = w.players[1]
 	ok(w.level_id == "blackout", "level 3 follows")
-	for i in 3: main.next_level()
+	for i in 4: main.next_level()
 	w = main.world
 	p = w.players[1]
 	ok(w.level_id == "penthouse", "the last level is still the Penthouse")
@@ -738,9 +947,28 @@ func test_campaign() -> void:
 	ok(p.hp < 100, "molten floor hurts; hp %d shield %.1f at %s" % [p.hp, p.shield_t, p.global_position])
 
 func test_arena() -> void:
+	await brawl("scrapyard")
+
+func test_arena2() -> void:
+	await brawl("meltdown")
+
+func test_arena3() -> void:
+	await brawl("high_tide")
+
+func test_arena4() -> void:
+	await brawl("cold_cuts")
+
+func test_arena5() -> void:
+	await brawl("checkout")
+
+func brawl(map: String) -> void:
+	## Two and a half minutes of bots, with chaos and dice switched on.
+	Cfg.chaos = true
+	Cfg.dice_all = true
+	Cfg.rotate = false
 	Cfg.bots = 6
 	Cfg.bot_skill = 2
-	main.make_world("scrapyard", "arena", 1, true)
+	main.make_world(map, "arena", 1, true)
 	w = main.world
 	w.dedicated = true
 	main.fill_arena()
@@ -750,6 +978,13 @@ func test_arena() -> void:
 	var worst := 0
 	var idle := {}
 	var rounds := 0
+	var how := {}
+	var events := []
+	var cast := {}
+	w.happened.connect(func(type, a):
+		if type == "die": how[a[2]] = how.get(a[2], 0) + 1
+		if type == "chaos" and a[0] != "": events.append(a[0])
+		if type == "fighter": cast[a[1]] = 1)
 	for i in 60 * 150:
 		await ticks(1)
 		if w.over_t > 7.975: rounds += 1
@@ -764,6 +999,9 @@ func test_arena() -> void:
 			if q.global_position.y < -10: ok(false, q.pname + " fell out of the map")
 	var frags := 0
 	for q in w.players.values(): frags += q.deaths
+	print("  %s: ended by %s; chaos %s" % [map, how, events])
+	ok(events.size() >= 1, "something chaotic happened")
+	ok(cast.size() == Defs.FIGHTERS.size(), "the dice pick every fighter")
 	print("  %d deaths since last round, %d rounds won, longest standstill %.1f s" % [frags, rounds, worst / 60.0])
 	ok(frags + rounds * 15 > 12, "bots fight each other")
 	ok(worst < 60 * 6, "no bot gets stuck")
@@ -839,6 +1077,70 @@ func test_netclient() -> void:
 	ok(seen > 15, "sees the other client move")
 	ok(p.ammo.pistol < 48 or p.deaths > 0, "server registers our shots")
 	ok(big < 25, "prediction agrees with the server (%d visible corrections in 14 s)" % big)
+
+func test_movehost() -> void:
+	## The other half of test_moveclient: a host that changes map and gravity while people play.
+	Net.host()
+	Cfg.bots = 2
+	main.make_world("scrapyard", "arena", 1, true)
+	main.world.dedicated = true
+	main.world.my_pid = 0
+	main.fill_arena()
+	main.world.chaos.on = false
+	for i in 60 * 15:
+		await ticks(1)
+		if main.world.human_count() == 2: break
+	ok(main.world.human_count() == 2, "both arrived")
+	await ticks(60 * 3)
+	main.change_map("")
+	await ticks(60 * 3)
+	main.world.chaos.start("moon")
+	await ticks(60 * 7)
+	main.world.chaos.stop()
+	main.change_map("high_tide")
+	ok(main.world.human_count() == 2, "nobody was lost on the way")
+	await ticks(60 * 3)
+	ok(main.world.players.values().filter(func(q): return q.brain == null).all(func(q): return q.cls == 1), "they play the fighter they asked for")
+
+func test_moveclient() -> void:
+	Net.join("127.0.0.1")
+	for i in 60 * 10:
+		await ticks(1)
+		if main.world: break
+	if main.world == null:
+		ok(false, "connects")
+		return
+	w = main.world
+	w.send_choice(1)
+	var maps := {}
+	var moon := 0
+	var walked := {}
+	var last := Vector3.ZERO
+	var big := 0
+	for i in 60 * 14:
+		await ticks(1)
+		if main.world == null: break
+		if main.world != w or i == 0:
+			w = main.world
+			main.view.script_input = func(): return cmd.duplicate()
+			last = Vector3.ZERO
+		if i % 40 == 0:
+			cmd[1] = randf_range(-1, 1)
+			cmd[2] = randf_range(-1, 0.2)
+			cmd[3] = wrapf(cmd[3] + randf_range(-1, 1), -PI, PI)
+		cmd[5] = Defs.B_JUMP if i % 90 < 3 else 0
+		p = w.players[w.my_pid]
+		maps[w.level_id] = 1
+		big += w.errors.filter(func(e): return e > 0.3).size()
+		w.errors.clear()
+		if w.pull < 1: moon += 1
+		if last != Vector3.ZERO and last.distance_to(p.global_position) < 1: walked[w.level_id] = walked.get(w.level_id, 0.0) + last.distance_to(p.global_position)
+		last = p.global_position
+	print("  maps %s, metres walked %s, low gravity for %.1f s, %d visible corrections" % [maps.keys(), walked, moon / 60.0, big])
+	ok(maps.size() == 3, "follows the server to two new maps")
+	ok(walked.size() == 3 and walked.values().all(func(m): return m > 2), "can move in each of them")
+	ok(moon > 150, "feels the low gravity")
+	ok(big < 25, "prediction still agrees with the server")
 
 func test_discover() -> void:
 	var g := await Net.find_games(3.0)

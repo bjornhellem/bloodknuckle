@@ -1,0 +1,51 @@
+extends RefCounted
+## Arena. A grand hotel: gallery upstairs on two sides, open courtyard with a pool in the middle.
+
+static func build(l: LevelData) -> void:
+	l.setup("CHECKOUT TIME", 36, 36)
+	l.fog = Color(0.16, 0.07, 0.14)
+	l.sector("hall", 0, 8, "marble", "wallpaper", "ceiling", {st="marble"})
+	l.sector("wing", 0, 4.4, "carpet", "panel", "ceiling")
+	l.sector("arch", 0, 3.2, "wood", "wood", "wood")
+	l.sector("stair", 0, 8, "carpet", "wallpaper", "ceiling", {st="wood"})
+	l.sector("gallery", 3, 8, "parquet", "wallpaper", "ceiling", {st="panel"})
+	l.sector("court", 0, 14, "stone", "stone", "", {st="stone"})
+	l.sector("pool", -3, 14, "tile", "tile", "", {water=-0.4, st="tile"})
+	l.sector("rim", 0.45, 14, "marble", "marble", "", {st="marble"})
+	l.sector("desk", 1.1, 8, "marble", "wood", "ceiling", {st="wood"})
+	l.sector("sofa", 0.5, 8, "carpet", "carpet", "ceiling", {st="carpet"})
+	l.sector("trunk", 1.2, 4.4, "crate", "crate", "ceiling", {st="crate"})
+	l.rect("hall", 6, 1, 24, 34)
+	l.twin("wing", 1, 7, 4, 22)
+	l.twin("", 5, 7, 1, 22)
+	for z in [10, 23]: l.twin("arch", 5, z, 1, 3)
+	l.twin_stairs("stair", 1, 1, 5, 4, Vector2i(1, 0), 0.5, 0.5)
+	l.twin_stairs("stair", 30, 1, 5, 4, Vector2i(-1, 0), 0.5, 0.5)
+	l.twin("wing", 1, 5, 4, 2)
+	l.twin("wing", 31, 5, 4, 2)
+	l.twin("gallery", 6, 1, 24, 4)
+	l.rect("court", 11, 11, 14, 14)
+	l.rect("rim", 14, 14, 8, 8)
+	l.rect("pool", 15, 15, 6, 6)
+	l.twin("desk", 8, 14, 1, 7)
+	for r in [[12, 7, 3, 1], [21, 7, 3, 1]]: l.twin("sofa", r[0], r[1], r[2], r[3])
+	for r in [[2, 14, 1, 2], [3, 20, 1, 1]]: l.twin("trunk", r[0], r[1], r[2], r[3])
+	for r in [[11, 11, 1, 1], [24, 11, 1, 1], [10, 2, 1, 1], [25, 2, 1, 1], [17, 9, 2, 1]]: l.twin("", r[0], r[1], r[2], r[3])
+	for s in [[2, 8, 180], [2, 27, 0], [14, 3, 180], [22, 3, 180], [7, 9, -90], [12, 13, -135], [28, 8, 90]]: l.twin_spawn(s[0], s[1], s[2])
+	for p in [[17, 2, "w_rocket"], [7, 17, "w_shotgun"], [2, 18, "w_chain"], [12, 18, "w_flame"], [28, 3, "w_nade"], [8, 3, "armor"], [2, 12, "medbox"], [23, 8, "medbox"], [21, 3, "a_rockets"], [7, 21, "a_shells"], [3, 25, "a_chain"],
+			[18, 12, "stim"], [13, 9, "a_pistol"], [10, 24, "a_fuel"], [32, 8, "a_nades"], [27, 10, "a_mines"], [3, 9, "a_pipes"], [12, 24, "a_slugs"], [1, 5, "medkit"]]:
+		l.twin_thing("pickup", p[0], p[1], {kind=p[2]})
+	l.twin_thing("pickup", 16, 17, {kind="atomic"})     # bottom of the pool
+	l.twin_thing("pickup", 14, 14, {kind="w_rail"})
+	l.thing("pickup", 9.5, 7, {kind="jetpack"})
+	for b in [[4, 13], [9, 22], [27, 5]]: l.twin_thing("barrel", b[0], b[1])
+	for p in [[6, 6], [29, 6], [9, 12], [6, 29], [4, 7]]: l.twin_thing("plant", p[0], p[1])
+	for z in [14, 21]: l.twin_thing("painting", 5.55 if z == 14 else 0.55, z, {y=2.4, yaw=90})
+	for p in [[12, 3, Color(1, 0.8, 0.55)], [23, 3, Color(1, 0.8, 0.55)], [8, 9, Color(1, 0.72, 0.45)], [27, 9, Color(1, 0.72, 0.45)], [8, 17.5, Color(1, 0.65, 0.5)]]:
+		l.twin_thing("light", p[0], p[1], {y=6.6 if p[1] > 4 else 3.8, col=p[2], e=3.2, r=14})
+	for z in [9, 17, 26]: l.twin_thing("light", 2.5, z, {y=3.3, col=Color(1, 0.6, 0.35), e=2.0, r=10, flicker=z == 26})
+	l.thing("light", 17.5, 17.5, {y=1.2, col=Color(0.25, 0.75, 1), e=3.4, r=13, bare=true})
+	l.twin_thing("light", 13, 13, {y=6.5, col=Color(0.6, 0.65, 1), e=2.4, r=13})
+	l.twin_thing("sign", 17.5, 0.55, {y=3.6, text="THE GRAND EVICTION HOTEL", col=Color(1, 0.75, 0.3), yaw=0, size=1.4})
+	l.twin_thing("sign", 17.5, 8.45, {y=2.2, text="CHECKOUT IS NOW", col=Color(1, 0.3, 0.5), yaw=180, size=0.9})
+	l.areas = {courtyard=l.at(12, 17), north_gallery=l.at(17, 3), south_gallery=l.at(18, 32), west_wing=l.at(2, 17), east_wing=l.at(33, 18), west_desk=l.at(7, 17), east_desk=l.at(28, 18), north_lounge=l.at(16, 7), south_lounge=l.at(19, 28)}

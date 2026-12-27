@@ -55,7 +55,7 @@ func look_for_foe() -> void:
 		if p == me or not p.alive or p.shield_t > 0:
 			continue
 		var d := p.global_position.distance_to(me.global_position)
-		if d > 45:
+		if d > (45 if not world.black or p.light_on or world.time - p.shot_at < 0.6 else 13):
 			continue
 		var to := (p.global_position - me.global_position).normalized()
 		if d > 5 and to.dot(Basis(Vector3.UP, yaw) * Vector3.FORWARD) < 0.1 and p != foe:
@@ -85,12 +85,17 @@ func pick_goal() -> void:
 			goal = t.global_position
 			goal_t = 2
 			return
+	if world.chaos and world.chaos.live() and world.chaos.kind == "acid" and world.chaos.shelters:
+		goal = world.chaos.shelter(me.global_position)
+		goal_t = 2.5
+		return
 	var best := -INF
 	for t in world.things:
 		if t == null or t.type != "pickup" or t.state != 1:
 			continue
 		if world.level.water_at(t.global_position + Vector3.UP * 0.5):
 			continue   # bots do not dive
+		if not world.walkable(t): continue
 		var k: Dictionary = Defs.PICKUPS[t.o.kind]
 		var v := 0.0
 		if k.has("hp"): v = (me.f.hp - me.hp) * 1.3 + (25 if k.cap > 100 else 0)
@@ -122,7 +127,7 @@ func think(dt: float) -> Array:
 	if foe and (foe_t <= 0 or not foe.alive or not world.players.has(foe.pid)):
 		foe = null
 	goal_t -= dt
-	if goal_t <= 0 or goal.distance_to(me.global_position) < 1.4:
+	if goal_t <= 0 or goal.distance_to(me.global_position) < 0.6:
 		pick_goal()
 		path_t = 0
 	# --- Where to go
@@ -139,7 +144,8 @@ func think(dt: float) -> Array:
 	path_t -= dt
 	if path_t <= 0:
 		path_t = 0.7
-		path = World.find_path(world.nav, me.global_position, last_seen if foe and not hurt and stance != "collect" else goal)
+		var wet: bool = world.chaos != null and world.chaos.kind == "acid" and world.chaos.live()
+		path = World.find_path(world.nav, me.global_position, last_seen if foe and not hurt and not wet and stance != "collect" else goal)
 	while path.size() > 0 and Vector2(path[0].x - me.global_position.x, path[0].z - me.global_position.z).length() < 0.7:
 		path.remove_at(0)
 	var way := Vector3.ZERO
@@ -147,6 +153,10 @@ func think(dt: float) -> Array:
 		way = path[0] - me.global_position
 		way.y = 0
 		way = way.normalized()
+	elif foe == null and absf(goal.y - me.global_position.y) < 1.5 and goal.distance_to(me.global_position) < 3.5:
+		way = goal - me.global_position   # the last steps, between two grid points
+		way.y = 0
+		way = way.limit_length(1)
 	if fighting and absf(foe.global_position.y - me.global_position.y) < 2.5:
 		var to := foe.global_position - me.global_position
 		to.y = 0
@@ -159,6 +169,12 @@ func think(dt: float) -> Array:
 		if randf() < 0.008 * (1 + skill): b |= Defs.B_JUMP
 	else:
 		move = way
+	if move.length() > 0.2 and me.grounded:   # do not sidestep into the soup
+		var ahead: Dictionary = world.level.sec_at(me.global_position + move.normalized() * 1.6)
+		var here: Dictionary = world.level.sec_at(me.global_position)
+		if not ahead.is_empty() and not here.is_empty() and here.hurt == 0 and (ahead.hurt > 0 or ahead.water - ahead.f > 1.0) and move != way:
+			strafe = -strafe
+			move = way if fighting and randf() < 0.5 else Vector3.ZERO
 	# --- Getting unstuck
 	stuck = stuck + dt if last.distance_to(me.global_position) < 0.02 and move.length() > 0.3 else maxf(0, stuck - dt * 2)
 	last = me.global_position
@@ -197,6 +213,7 @@ func think(dt: float) -> Array:
 		if dist < 2.0: b |= Defs.B_KICK
 	if me.kick_t > 0: b &= ~Defs.B_KICK
 	if me.medkit > 0 and me.hp < 50: b |= Defs.B_MED
-	if world.tick % 2 == 0: b &= ~(Defs.B_JUMP | Defs.B_MED)   # these act on the press, so release them too
+	if me.light_on != world.black: b |= Defs.B_LIGHT
+	if world.tick % 2 == 0: b &= ~(Defs.B_JUMP | Defs.B_MED | Defs.B_LIGHT)   # these act on the press, so release them too
 	var l := Basis(Vector3.UP, -yaw) * move.limit_length(1)
 	return [0, l.x, l.z, yaw, pitch, b, wpn, world.time]

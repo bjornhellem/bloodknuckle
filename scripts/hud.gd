@@ -14,6 +14,14 @@ var hit_t := 0.0
 var pick_t := 0.0
 var hp_show := 100.0
 var fade := 0.0
+var greet_s := ""
+var greet_sub := ""
+var greet_t := 0.0
+var score_t := 0.0          # standings stay up this long after somebody goes down
+var scorer := 0
+var killer := ""
+var roll_t := 0.0
+var roll_to := 0
 
 func _ready() -> void:
 	set_anchors_and_offsets_preset(PRESET_FULL_RECT)
@@ -42,6 +50,15 @@ func big(s: String, c: Color, t := 2.8) -> void:
 	big_c = c
 	big_t = t
 
+func greet(s: String, sub: String) -> void:
+	greet_s = s
+	greet_sub = sub
+	greet_t = 1.9
+
+func roll(cls: int) -> void:
+	roll_to = cls
+	roll_t = 3.0
+
 func hurt(n: int, from: Vector3) -> void:
 	hurt_t = clampf(hurt_t + n / 40.0, 0.25, 1.0)
 	var to := from - view.me.global_position
@@ -56,6 +73,9 @@ func _process(dt: float) -> void:
 	big_t -= dt
 	hurt_t = maxf(0, hurt_t - dt * 1.6)
 	hit_t -= dt
+	greet_t -= dt
+	score_t -= dt
+	roll_t -= dt
 	pick_t = maxf(0, pick_t - dt)
 	fade = maxf(0, fade - dt * 0.9)
 
@@ -139,9 +159,18 @@ func _draw() -> void:
 	for i in lines.size():
 		var l: Array = lines[i]
 		txt(l[0], Vector2(28, 40 + i * 28), 22, Color(l[1], minf(1, l[2])))
+	var standings := corner() if view.world.mode == "arena" else 40.0
 	for i in kills.size():
 		var l: Array = kills[i]
-		txt(l[0], Vector2(size.x - 28, 40 + i * 26), 20, Color(l[1].lightened(0.3), minf(1, l[2])), 2)
+		txt(l[0], Vector2(size.x - 28, (standings if view.world.mode == "arena" else 40.0) + i * 26), 20, Color(l[1].lightened(0.3), minf(1, l[2])), 2)
+	if greet_t > 0 and me.alive:
+		var a := minf(1, greet_t * 2)
+		txt(greet_s, Vector2(c.x, c.y + 118), int(38 + 26 * maxf(0, greet_t - 1.72) / 0.18), Color(1, 0.62, 0.15, a), 1)
+		txt(greet_sub, Vector2(c.x, c.y + 146), 20, Color(1, 0.95, 0.85, a * 0.9), 1)
+	if me.alive and me.in_water and view.world.level.water_at(view.eye_pos()):
+		txt("NO AIR   -1 HEALTH PER SECOND", Vector2(c.x, size.y - 168), 24, Color(0.6, 0.95, 1, 0.7 + 0.3 * sin(view.world.time * 6)), 1)
+	chaos(c)
+	if roll_t > 0: dice(c)
 	if quip_t > 0:
 		txt("\"%s\"" % quip_s, Vector2(c.x, size.y - 130), 28, Color(1, 0.92, 0.75, minf(1, quip_t)), 1)
 	if big_t > 0:
@@ -156,6 +185,7 @@ func _draw() -> void:
 		var s := "PRESS FIRE TO GET BACK IN" if view.world.mode == "arena" else "PRESS FIRE TO LOAD LAST SAVE"
 		txt("KNOCKED OUT", Vector2(c.x, c.y - 30), 80, Color(0.9, 0.08, 0.05), 1)
 		txt(s, Vector2(c.x, c.y + 20), 26, Color.WHITE, 1)
+		if killer: txt(killer, Vector2(c.x, c.y - 118), 26, Color(1, 0.8, 0.6), 1)
 	if view.world.mode == "arena" and (Input.is_physical_key_pressed(KEY_TAB) or not me.alive or big_t > 3):
 		scores(c)
 	if fade > 0:
@@ -163,9 +193,69 @@ func _draw() -> void:
 	if Cfg.args.has("fps"):
 		txt("%d fps" % Engine.get_frames_per_second(), Vector2(c.x, 24), 18, Color.WHITE, 1)
 
-func scores(c: Vector2) -> void:
+func ranking() -> Array:
 	var ps: Array = view.world.players.values()
-	ps.sort_custom(func(a, b): return a.frags > b.frags)
+	ps.sort_custom(func(a, b): return a.frags > b.frags or a.frags == b.frags and (a.deaths < b.deaths or a.deaths == b.deaths and a.pid > b.pid))
+	return ps
+
+func corner() -> float:
+	## Upper right: your place at all times, and the standings after every elimination. Returns where the kill feed goes.
+	var ps := ranking()
+	var me := view.me
+	var goal: int = view.world.frag_limit
+	var x := size.x - 28
+	var at := ps.find(me)
+	var open := score_t > 0
+	var rows: Array = range(ps.size()).filter(func(i): return i < 4 or i == at) if open else [at]
+	var hgt := 34.0 + rows.size() * 26
+	draw_rect(Rect2(x - 262, 20, 270, hgt), Color(0.02, 0.02, 0.04, 0.72))
+	draw_rect(Rect2(x - 262, 20, 270, 3), Color(0.85, 0.12, 0.08))
+	txt("FIRST TO %d" % goal, Vector2(x - 250, 44), 17, Color(0.75, 0.7, 0.65))
+	if ps.size() > 1:
+		var rival: Player = ps[1] if at == 0 else ps[0]
+		var gap: int = me.frags - rival.frags
+		txt("LEVEL" if gap == 0 else ("+%d" % gap if gap > 0 else "%d" % gap), Vector2(x - 4, 44), 17, Color(0.5, 1, 0.5) if gap > 0 else (Color(1, 0.45, 0.35) if gap < 0 else Color.WHITE), 2)
+	for n in rows.size():
+		var p: Player = ps[rows[n]]
+		var y := 70.0 + n * 26
+		if p == me: draw_rect(Rect2(x - 262, y - 20, 270, 25), Color(1, 1, 1, 0.1))
+		if p.pid == scorer and open: draw_rect(Rect2(x - 262, y - 20, 270, 25), Color(1, 0.55, 0.1, 0.35 * minf(1, score_t / 3.0)))
+		txt("%d" % (rows[n] + 1), Vector2(x - 250, y), 20, Color(0.75, 0.7, 0.65))
+		txt(p.pname, Vector2(x - 224, y), 20, p.color.lightened(0.45))
+		txt(str(p.frags), Vector2(x - 4, y), 21, Color.WHITE, 2)
+	return 20 + hgt + 28
+
+func chaos(c: Vector2) -> void:
+	var q: Chaos = view.world.chaos
+	if q == null or q.kind == "": return
+	var k: Dictionary = Chaos.KINDS[q.kind]
+	var y := 40.0
+	if not q.live():
+		txt("%s IN %d" % [k.title, ceili(Chaos.LEAD - q.age)], Vector2(c.x, y + 6), 40, Color(k.col, 0.6 + 0.4 * sin(q.age * 14)), 1)
+	else:
+		txt(k.title, Vector2(c.x, y), 28, k.col, 1)
+		draw_rect(Rect2(c.x - 110, y + 10, 220, 5), Color(0, 0, 0, 0.6))
+		draw_rect(Rect2(c.x - 110, y + 10, 220 * clampf(q.left / k.secs, 0, 1), 5), k.col)
+	txt(k.hint, Vector2(c.x, y + 38), 19, Color(1, 1, 1, 0.85), 1)
+
+func dice(c: Vector2) -> void:
+	## A tumbling die, then the name it landed on.
+	var spin := maxf(0, roll_t - 2.0)
+	var n := roll_to + 1 if spin <= 0 else 1 + int(roll_t * 14) % 6
+	var at := Vector2(c.x, size.y * 0.42 - absf(sin(spin * 9)) * 50 * spin)
+	var a := minf(1, roll_t * 2)
+	draw_set_transform(at, spin * 9.0 + 0.12, Vector2.ONE)
+	draw_rect(Rect2(-34, -34, 68, 68), Color(0.93, 0.9, 0.84, a))
+	draw_rect(Rect2(-34, -34, 68, 68), Color(0.35, 0.05, 0.03, a), false, 5)
+	for p in [[], [[0, 0]], [[-1, -1], [1, 1]], [[-1, -1], [0, 0], [1, 1]], [[-1, -1], [1, -1], [-1, 1], [1, 1]], [[-1, -1], [1, -1], [-1, 1], [1, 1], [0, 0]], [[-1, -1], [1, -1], [-1, 1], [1, 1], [-1, 0], [1, 0]]][n]:
+		draw_circle(Vector2(p[0], p[1]) * 18, 7, Color(0.75, 0.06, 0.04, a))
+	draw_set_transform(Vector2.ZERO, 0, Vector2.ONE)
+	var f: Dictionary = Defs.FIGHTERS[roll_to if spin <= 0 else int(roll_t * 14) % Defs.FIGHTERS.size()]
+	txt(f.name.to_upper(), Vector2(c.x, size.y * 0.42 + 84), 42, Color(1, 0.85, 0.5, a), 1)
+	if spin <= 0: txt(f.role, Vector2(c.x, size.y * 0.42 + 110), 20, Color(1, 1, 1, a), 1)
+
+func scores(c: Vector2) -> void:
+	var ps := ranking()
 	var top := c.y + 50
 	draw_rect(Rect2(c.x - 240, top, 480, 44 + ps.size() * 28), Color(0.02, 0.02, 0.04, 0.8))
 	txt("FIRST TO %d" % view.world.frag_limit, Vector2(c.x - 220, top + 28), 20, Color(0.8, 0.7, 0.6))

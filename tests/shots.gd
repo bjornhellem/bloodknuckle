@@ -7,6 +7,11 @@ const SPOTS := {
 	blackout=[[3, 6, -100, 3, 2], [10, 21, 180, 0, 8], [26, 22, 200, 0, 1, "light"], [6, 36, -80, -3, 7, "light"], [28, 41, -90, 0, 2, "light"], [6, 36, -80, -3, 9, "power"], [62, 44, 60, 0, 8], [20, 51, 180, 0, 3]],
 	house_edge=[[4, 9, -130, 8, 1], [14, 14, 180, 0, 2], [4, 19, -90, -2, 8], [34, 13, -120, -4, 7], [34, 31, -90, 2, 9], [28, 38, 60, -3, 3], [19.5, 47, 180, 0, 9]],
 	hard_hat=[[3, 3, -135, 8, 2], [20, 9, -110, 6, 3], [12, 24, 100, 0, 1], [43, 11, -90, -12, 8], [57, 31, 150, 0, 7], [30, 38, 90, 2, 9], [18, 32, 170, 8, 4], [4, 8, -90, 0, 3, "scope"]],
+	paper_trail=[[4, 4, -120, 8, 2], [13, 13, 180, 4, 1], [26, 11, -135, -2, 3], [47, 17, -40, -2, 2], [17, 33, -90, 0, 4], [33, 29, 180, -6, 8], [52, 34, -95, 2, 9], [60.5, 38, -90, 0, 1], [51, 52, -125, 0, 3]],
+	meltdown=[[2, 2, -130, 2, 4], [9, 16, -90, 2, 2], [32, 6, 100, 0, 3], [2, 15, -80, -8, 9]],
+	high_tide=[[2, 11, -110, 3, 2], [18, 12, 60, -8, 4], [11, 7, 60, 0, 3], [36, 10, 110, -8, 8], [13, 15, -90, 8, 1]],
+	cold_cuts=[[2, 9, -40, 0, 2], [31, 2, 130, 0, 7], [12, 13, -130, 0, 3], [2, 13, -160, 0, 1]],
+	checkout=[[14, 3, -130, -8, 3], [7, 9, -150, 0, 2], [12, 12, -135, 0, 4], [2, 8, 180, 0, 1], [8, 25, 30, 0, 9]],
 	scrapyard=[[3, 3, -135, 3, 1, "fist"], [2, 2, -135, 3, 2], [17.5, 17.5, 40, -10, 4], [30, 21, 60, 0, 3]],
 }
 var main
@@ -25,6 +30,10 @@ func start(m) -> void:
 			await snap("%s/menu_fighter_%d.png" % [dir, i])
 		main.menu.lan()
 		await snap(dir + "/menu_lan.png")
+		main.menu.rules()
+		await snap(dir + "/menu_rules.png")
+		main.menu.fighters(main.menu.lan, true)
+		await snap(dir + "/menu_dice.png")
 		get_tree().quit()
 		return
 	if Cfg.args.has("flow"):
@@ -36,6 +45,10 @@ func start(m) -> void:
 	p.weapons = range(Defs.SLOTS)
 	for a in p.ammo: p.ammo[a] = 40
 	var i := 0
+	if Cfg.args.has("event"):
+		await events(dir)
+		get_tree().quit()
+		return
 	await get_tree().create_timer(4.0).timeout   # let shaders compile
 	for s in SPOTS[w.level_id]:
 		p.hp = 100
@@ -67,16 +80,49 @@ func snap(path: String) -> void:
 	await RenderingServer.frame_post_draw
 	get_viewport().get_texture().get_image().save_png(path)
 
+func events(dir: String) -> void:
+	## Every chaos event, a kill greeting, the dice and the score corner.
+	var w: World = main.world
+	var s: Array = SPOTS[w.level_id][0]
+	var p: Player = w.players[w.my_pid]
+	await get_tree().create_timer(3.0).timeout
+	for k in Chaos.KINDS:
+		if Cfg.args.event != "1" and Cfg.args.event != k: continue
+		p.hp = 100
+		p.global_position = w.level.at(s[0], s[1]) + Vector3.UP * 0.1
+		main.view.look(deg_to_rad(s[2]), deg_to_rad(s[3] + 6))
+		w.chaos.start(k)
+		await get_tree().create_timer(1.0).timeout
+		w.emit("fighter", [p.pid, randi() % 4, true])
+		await get_tree().create_timer(4.6).timeout
+		if k == "blackout": p.light_on = true
+		p.shield_t = 99
+		for q in w.players.values():
+			if q != p and q.alive:
+				w.damage(q, 999, p, Vector3.ZERO, ["head", "rocket", "kick", "fire", "rail"][randi() % 5])
+				break
+		await get_tree().create_timer(0.3).timeout
+		await snap("%s/event_%s.png" % [dir, k])
+		print("shot event %s at %d fps, gpu %.1f ms" % [k, Engine.get_frames_per_second(), RenderingServer.viewport_get_measured_render_time_gpu(get_viewport().get_viewport_rid())])
+		p.light_on = false
+	w.chaos.stop()
+
 func flow(dir: String) -> void:
 	## Plays the level changes through the real menu: finish, results, press NEXT, and the ending.
 	for i in Defs.CAMPAIGN.size():
 		await get_tree().create_timer(2.0).timeout
 		print("flow: in %s, paused %s, weapons %s" % [main.world.level_id, get_tree().paused, main.world.players[1].weapons])
-		main.world.players[1].weapons = [0, 1, 2, 3 + i]
+		main.world.players[1].weapons = [0, 1, 2, 3 + i % 6]
 		main.world.players[1].cls = 2
 		main.world.finish_level()
 		await get_tree().create_timer(2.6).timeout
 		await snap("%s/results_%d.png" % [dir, i])
 		for b in main.menu.box.get_children():
 			if b is Button and b.text.begins_with("NEXT"): b.pressed.emit()
+		if main.menu.page and is_instance_valid(main.menu.page):
+			await get_tree().create_timer(1.0).timeout
+			main.menu.page.visible_characters = -1
+			await snap("%s/story_%d.png" % [dir, i + 1])
+			for b in main.menu.box.get_children():
+				if b is Button and b.text == "LET'S GO": b.pressed.emit()
 	print("flow: end, menu visible %s" % main.menu.visible)

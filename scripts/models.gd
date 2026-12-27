@@ -56,6 +56,93 @@ void fragment(){
 	mats[m] = t
 	return t
 
+const SKIN_CODE := """
+shader_type spatial;
+uniform sampler2D alb : source_color, repeat_enable, filter_linear_mipmap_anisotropic;
+uniform sampler2D nrm : hint_normal, repeat_enable, filter_linear_mipmap_anisotropic;
+uniform sampler2D pack : repeat_enable, filter_linear_mipmap;
+uniform sampler2D noise : repeat_enable, filter_linear_mipmap;
+uniform float metal = 0.0; uniform float shine = 0.0; uniform float relief = 0.014; uniform float fine = 1.0; uniform float wet = 0.0; uniform float depth_on = 1.0;
+varying vec3 wp; varying vec3 wn; varying flat vec4 side;
+void vertex(){ wp=(MODEL_MATRIX*vec4(VERTEX,1.0)).xyz; wn=NORMAL; side=COLOR; }
+void fragment(){
+	float dist=length(VERTEX); float near=1.0-smoothstep(5.0,16.0,dist);
+	vec2 uv=UV;
+	if(depth_on>0.5 && near>0.0){   // grooves shift against the surface as you walk past
+		vec3 v=normalize(VIEW); vec2 t=vec2(dot(v,TANGENT),-dot(v,BINORMAL))/max(dot(v,NORMAL),0.35);
+		uv-=t*(1.0-texture(pack,uv).g)*relief*near;
+	}
+	vec3 col=texture(alb,uv).rgb; vec3 pk=texture(pack,uv).rgb;
+	bool flat_=abs(wn.y)>0.5;
+	vec2 at=flat_?wp.xz:vec2(wp.x+wp.z,wp.y);
+	// Large blotches hide that the picture repeats; fine grain shows up close
+	float big=texture(noise,at*0.031).r*0.6+texture(noise,at*0.083+0.37).g*0.4;
+	col*=0.72+big*0.56;
+	vec3 g=texture(noise,uv*7.0).rgb;
+	col*=1.0+(g.g-0.5)*0.55*near*fine;
+	// Soft shadow where surfaces meet
+	float ao=1.0; float grime=0.0;
+	if(flat_){
+		vec4 d=vec4(UV2.x,2.0-UV2.x,UV2.y,2.0-UV2.y);
+		vec4 s=side*exp(-d*2.6); ao=(1.0-0.62*s.x)*(1.0-0.62*s.y)*(1.0-0.62*s.z)*(1.0-0.62*s.w);
+		vec4 e=side*exp(-d*5.0); grime=max(max(e.x,e.y),max(e.z,e.w))*0.55;
+	} else {
+		float low=UV2.y; float high=side.a*16.0-UV2.y;
+		ao=(1.0-0.6*exp(-low*2.2))*(1.0-0.5*exp(-max(high,0.0)*2.0)*step(0.01,side.a));
+		ao*=(1.0-0.5*side.r*exp(-UV2.x*2.6))*(1.0-0.5*side.g*exp(-(2.0-UV2.x)*2.6));
+		grime=exp(-low*1.7)*0.75;
+		float run=texture(noise,vec2(at.x*0.42,at.y*0.018)).r;
+		grime+=smoothstep(0.52,0.75,run)*0.5*exp(-max(high,0.0)*0.35)*side.a/(side.a+0.02);
+	}
+	grime=clamp(grime*(0.35+big*1.3),0.0,0.8);
+	col=mix(col,col*vec3(0.36,0.31,0.26),grime);
+	float rough=clamp(pk.r+(g.r-0.5)*0.16*near+grime*0.25,0.05,1.0);
+	NORMAL_MAP=texture(nrm,uv).rgb; NORMAL_MAP_DEPTH=1.15;
+	if(near>0.0){
+		float h1=g.g*0.6+g.r*0.4; vec3 dx=dFdx(VERTEX),dy=dFdy(VERTEX);
+		vec3 r1=cross(dy,NORMAL),r2=cross(NORMAL,dx); float det=dot(dx,r1);
+		float h=h1*0.006*fine*near; vec3 q=sign(det)*(dFdx(h)*r1+dFdy(h)*r2);
+		NORMAL=normalize(abs(det)*NORMAL-clamp(q,-abs(det)*0.35,abs(det)*0.35));
+	}
+	if(wet>0.0 && flat_ && wn.y>0.0){   // rain collects in the low spots
+		float p=smoothstep(0.5,0.32,big*0.7+pk.g*0.35)*wet; col*=1.0-0.35*wet; rough=mix(rough*(1.0-0.35*wet),0.04,p);
+		NORMAL_MAP_DEPTH=mix(1.15,0.1,p);
+	}
+	ALBEDO=col*pk.b*ao; ROUGHNESS=rough; METALLIC=metal*(1.0-grime); SPECULAR=0.5*ao;
+	EMISSION=col*shine;
+}"""
+static var skins := {}
+
+static func skin(m: String) -> Material:
+	## Walls, floors and ceilings of a level. Props use surface(), which needs no level data.
+	## A name ending in ~ lies under the open sky and can get wet.
+	var open := m.ends_with("~")
+	if open and m.trim_suffix("~") in ["water", "lava"]: m = m.trim_suffix("~")
+	if m in ["water", "lava"]: return surface(m)
+	if skins.has(m): return skins[m]
+	var key := m
+	m = m.trim_suffix("~")
+	var s := ShaderMaterial.new()
+	if not mats.has("skin_shader"):
+		mats["skin_shader"] = Shader.new()
+		mats["skin_shader"].code = SKIN_CODE
+	s.shader = mats["skin_shader"]
+	s.set_shader_parameter("alb", load("res://assets/tex/%s_a.res" % m))
+	s.set_shader_parameter("nrm", load("res://assets/tex/%s_n.res" % m))
+	s.set_shader_parameter("pack", load("res://assets/tex/%s_r.res" % m))
+	s.set_shader_parameter("noise", grain())
+	s.set_shader_parameter("metal", SHINY.get(m, 0.0))
+	s.set_shader_parameter("shine", 1.6 if m == "server" else 0.0)
+	s.set_shader_parameter("relief", {"brick": 0.02, "rock": 0.03, "files": 0.022, "container": 0.02, "container2": 0.02, "marble": 0.0, "parquet": 0.004, "carpet": 0.004}.get(m, 0.012))
+	s.set_shader_parameter("fine", {"marble": 0.12, "parquet": 0.3, "tile": 0.35, "goretile": 0.3, "wallpaper": 0.4}.get(m, 1.0))
+	s.set_shader_parameter("depth_on", 1.0 if Cfg.quality > 0 else 0.0)
+	skins[key] = s
+	return s
+
+static func soak(k: float) -> void:
+	for m: String in skins:
+		if m.ends_with("~"): skins[m].set_shader_parameter("wet", k)
+
 static func mat(c: Color, metal := 0.0, rough := 0.6, glow := 0.0) -> StandardMaterial3D:
 	var k := [c, metal, rough, glow]
 	if mats.has(k):
@@ -163,6 +250,26 @@ static func detail(m: String, fine := false) -> ShaderMaterial:
 	var id := "d_%s_%s" % [m, fine]
 	if mats.has(id):
 		return mats[id]
+	grain()
+	if detail_shader == null:
+		detail_shader = Shader.new()
+		detail_shader.code = DETAIL_CODE
+	var d: Array = DETAIL[m]
+	var s := ShaderMaterial.new()
+	s.shader = detail_shader
+	s.set_shader_parameter("noise", noise_tex)
+	for i in 5: s.set_shader_parameter(["rough", "metal", "scale", "bump", "grime"][i], d[i])
+	s.set_shader_parameter("glow", 4.5 if m == "glow" else 0.0)
+	s.set_shader_parameter("grain", 1.0 if m == "wood" else 0.0)
+	s.set_shader_parameter("painted", {"paint": 1.0, "visor": 2.0}.get(m, 0.0))
+	if fine:
+		s.set_shader_parameter("scale", d[2] * 2.6)
+		s.set_shader_parameter("bump", d[3] * 0.18)
+		s.set_shader_parameter("grime", d[4] * 0.7)
+	mats[id] = s
+	return s
+
+static func grain() -> ImageTexture:
 	if noise_tex == null:
 		var im: Array = []
 		for k in [[0.02, 4], [0.09, 3], [0.035, 2]]:
@@ -181,22 +288,7 @@ static func detail(m: String, fine := false) -> ShaderMaterial:
 		var img := Image.create_from_data(256, 256, false, Image.FORMAT_RGB8, px)
 		img.generate_mipmaps()
 		noise_tex = ImageTexture.create_from_image(img)
-		detail_shader = Shader.new()
-		detail_shader.code = DETAIL_CODE
-	var d: Array = DETAIL[m]
-	var s := ShaderMaterial.new()
-	s.shader = detail_shader
-	s.set_shader_parameter("noise", noise_tex)
-	for i in 5: s.set_shader_parameter(["rough", "metal", "scale", "bump", "grime"][i], d[i])
-	s.set_shader_parameter("glow", 4.5 if m == "glow" else 0.0)
-	s.set_shader_parameter("grain", 1.0 if m == "wood" else 0.0)
-	s.set_shader_parameter("painted", {"paint": 1.0, "visor": 2.0}.get(m, 0.0))
-	if fine:
-		s.set_shader_parameter("scale", d[2] * 2.6)
-		s.set_shader_parameter("bump", d[3] * 0.18)
-		s.set_shader_parameter("grime", d[4] * 0.7)
-	mats[id] = s
-	return s
+	return noise_tex
 
 static func humanoid(c: Color, _scav: bool) -> Node3D:
 	return CharRig.make("player", c.lightened(0.05))
@@ -415,6 +507,13 @@ static func thing(o: Dictionary) -> Node3D:
 					box(n, Vector3(0.07, 2.0, 0.18), c, frame)
 					box(n, Vector3(1.4, 0.07, 0.18), c + Vector3(0, 0.2, 0), frame)
 					box(n, Vector3(2.0, 0.14, 0.4), c + Vector3(0, -1.2, 0.1), frame)
+		"switch" when o.get("book", false):   # the ledger on its lectern
+			cyl(n, 0.09, 1.05, Vector3(0, 0.52, 0), mat(Color(0.25, 0.13, 0.05), 0, 0.4))
+			box(n, Vector3(0.8, 0.05, 0.55), Vector3(0, 1.08, 0), mat(Color(0.3, 0.16, 0.06), 0, 0.35), Vector3(18, 0, 0))
+			for x in [-1, 1]: box(n, Vector3(0.33, 0.06, 0.44), Vector3(0.17 * x, 1.15, 0), mat(Color(0.95, 0.88, 0.7), 0, 0.8, 0.35), Vector3(18, 0, 5 * x))
+			box(n, Vector3(0.72, 0.03, 0.48), Vector3(0, 1.115, 0), mat(Color(0.45, 0.03, 0.03), 0, 0.5), Vector3(18, 0, 0))
+			box(n, Vector3(0.04, 0.012, 0.5), Vector3(0.05, 1.19, 0.03), mat(Color(1, 0.7, 0.2), 0.8, 0.3, 0.8), Vector3(18, 0, 0))
+			light(n, Color(1, 0.85, 0.5), 1.2, 4).position = Vector3(0, 1.8, 0.3)
 		"switch":
 			box(n, Vector3(0.6, 0.8, 0.16), Vector3(0, 1.3, -0.4), steel)
 			if o.get("power", false): text3(n, "POWER", Vector3(0, 1.95, -0.3), Color(1, 0.8, 0.2))

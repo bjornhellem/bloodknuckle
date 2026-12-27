@@ -22,7 +22,7 @@ func _ready() -> void:
 	process_mode = PROCESS_MODE_ALWAYS
 	port = int(Cfg.args.get("port", PORT))
 	multiplayer.peer_disconnected.connect(func(id): if world and multiplayer.is_server(): world.drop_player(id))
-	multiplayer.connected_to_server.connect(func(): hello.rpc_id(1, Defs.PROTOCOL, Cfg.player_name, Cfg.fighter))
+	multiplayer.connected_to_server.connect(func(): hello.rpc_id(1, Defs.PROTOCOL, Cfg.player_name, -1 if Cfg.dice else Cfg.fighter))
 	multiplayer.connection_failed.connect(func(): close(); failed.emit("Could not connect to the server."))
 	multiplayer.server_disconnected.connect(func(): close(); lost.emit("The server closed the game."))
 
@@ -134,6 +134,11 @@ func cmds(list: Array) -> void:
 func say(text: String) -> void:
 	if world and multiplayer.is_server():
 		world.chat(multiplayer.get_remote_sender_id(), text)
+
+@rpc("any_peer", "call_remote", "reliable")
+func pick(cls: int) -> void:
+	if world and multiplayer.is_server():
+		world.choose(multiplayer.get_remote_sender_id(), cls)
 
 # --- RPCs: server to client ------------------------------------------------
 @rpc("authority", "call_remote", "reliable")

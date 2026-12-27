@@ -1,0 +1,40 @@
+extends RefCounted
+## Arena. A frozen meat store: nine rooms, no sky, trouble around every corner.
+
+static func build(l: LevelData) -> void:
+	l.setup("COLD CUTS", 34, 34)
+	l.fog = Color(0.1, 0.16, 0.22)
+	l.sector("room", 0, 4.4, "tile", "ice", "ceiling")
+	l.sector("butcher", 0, 4.4, "tile", "goretile", "ceiling")
+	l.sector("link", 0, 3, "plate", "metal", "metal")
+	l.sector("hall", 0, 6.6, "plate", "ice", "metal")
+	l.sector("step", 0.6, 6.6, "metal", "metal", "metal", {st="caution"})
+	l.sector("block", 1.2, 6.6, "metal", "metal", "metal", {st="metal"})
+	l.sector("shelf", 2.3, 4.4, "metal", "metal", "ceiling", {st="container"})
+	l.sector("table", 0.95, 4.4, "metal", "metal", "ceiling", {st="metal"})
+	l.rect("hall", 11, 11, 12, 12)
+	l.rect("block", 15, 15, 4, 4)
+	l.twin("step", 14, 16, 1, 2)
+	l.twin("step", 16, 14, 2, 1)
+	l.twin("room", 2, 2, 8, 8)
+	l.twin("butcher", 24, 2, 8, 8)
+	l.twin("butcher", 12, 2, 10, 7)
+	l.twin("room", 2, 12, 7, 10)
+	for r in [[10, 5, 2, 2], [22, 5, 2, 2], [5, 10, 2, 2], [27, 10, 2, 2], [13, 9, 2, 2], [19, 9, 2, 2], [9, 13, 2, 2], [9, 19, 2, 2]]: l.twin("link", r[0], r[1], r[2], r[3])
+	for r in [[4, 4, 1, 4], [7, 4, 1, 3], [5, 14, 1, 2], [5, 18, 1, 2]]: l.twin("shelf", r[0], r[1], r[2], r[3])
+	for r in [[26, 4, 4, 1], [26, 7, 3, 1], [15, 5, 4, 1]]: l.twin("table", r[0], r[1], r[2], r[3])
+	for r in [[12, 12, 1, 1], [21, 12, 1, 1]]: l.twin("", r[0], r[1], r[2], r[3])
+	for s in [[2, 2, -135], [9, 9, 45], [31, 2, 135], [24, 9, -45], [13, 3, 180], [2, 13, -90], [16, 12, 180]]: l.twin_spawn(s[0], s[1], s[2])
+	for p in [[3, 6, "w_shotgun"], [28, 5.5, "w_flame"], [16.5, 3, "w_chain"], [3, 17, "w_nade"], [9, 2, "armor"], [31, 6, "medbox"], [20, 8, "medbox"], [6, 9, "a_shells"], [25, 2, "a_fuel"], [12, 7, "a_chain"], [8, 21, "a_nades"], [2, 9, "stim"],
+			[30, 9, "a_mines"], [21, 2, "a_pistol"], [12, 20, "a_rockets"], [8, 12, "a_slugs"], [13, 13, "stim"], [2, 21, "a_pipes"]]:
+		l.twin_thing("pickup", p[0], p[1], {kind=p[2]})
+	l.thing("pickup", 16.5, 16.5, {kind="w_rocket"})
+	l.twin_thing("pickup", 15, 18, {kind="atomic"})
+	l.twin_thing("pickup", 22, 16.5, {kind="w_rail"})
+	for p in [[25, 5.5], [29, 5.6], [27, 8.6], [14, 7], [17, 7.3], [20, 4]]: l.twin_thing("carcass", p[0], p[1], {yaw=p[0] * 37})
+	for b in [[9, 4], [31, 9], [11, 17]]: l.twin_thing("barrel", b[0], b[1])
+	for p in [[6, 6, Color(0.6, 0.85, 1)], [4, 16.5, Color(0.6, 0.85, 1)], [28, 6, Color(1, 0.75, 0.7)], [16.5, 5, Color(1, 0.8, 0.7)]]: l.twin_thing("light", p[0], p[1], {y=3.4, col=p[2], e=2.7, r=13, flicker=p[0] == 28})
+	for p in [[13, 16.5], [16.5, 13]]: l.twin_thing("light", p[0], p[1], {y=5.4, col=Color(0.55, 0.8, 1), e=3.0, r=13})
+	l.twin_thing("sign", 16.5, 1.55, {y=3.1, text="COLD CUTS", col=Color(0.5, 0.85, 1), yaw=0, size=1.4})
+	l.twin_thing("sign", 11.45, 16.5, {y=4.2, text="KEEP DOORS SHUT", col=Color(1, 0.35, 0.2), yaw=90, size=0.8})
+	l.areas = {hall=l.at(16.5, 13), north_west_freezer=l.at(6, 3), north_east_butcher=l.at(28, 5.5), south_east_freezer=l.at(27, 30), south_west_butcher=l.at(5, 28), north_kitchen=l.at(16.5, 7), south_kitchen=l.at(16.5, 26), west_store=l.at(3, 16), east_store=l.at(30, 17)}

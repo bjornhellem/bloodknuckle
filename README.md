@@ -2,9 +2,10 @@
 
 A fast 90s-style first-person shooter built with Godot 4.8. Your car got towed. Everyone will pay.
 
-Six levels: Neon Gutter, Dead Weight, Blackout, House Always Wins, Hard Hat and Penthouse, where the Landlord is waiting.
+Seven levels: Neon Gutter, Dead Weight, Blackout, House Always Wins, Paper Trail, Hard Hat and Penthouse, where the Landlord
+is waiting. Each opens with a page of the story; the pause menu shows it again.
 Weapons and ammunition carry over, and the game autosaves at the start of each level. Look for cracked walls. In Blackout
-the power is out until you find the generator: press L for the flashlight.
+the power is out until you find the generator: press L for the flashlight. Under water you lose 1 health per second.
 
 ## Fighters
 | Name | Health | Speed | Special |
@@ -32,10 +33,20 @@ Double-click `play.command`, or run `./play.command`.
 Every computer picks **PLAY LAN**. The first becomes the server; the rest find it and join. Everyone needs the same
 version of this folder. Ports: UDP 27960 (game) and 27961 (discovery, same network only).
 
+### Maps and house rules
+Scrapyard Slam, Meltdown (molten steel), High Tide (a deep canal), Cold Cuts (indoor freezer) and Checkout Time (a hotel).
+PLAY LAN > HOUSE RULES applies when your computer hosts:
+- **New map every round**, or pick one map, or a random first map
+- **Chaos**: thunderstorms, acid rain, blackouts, earthquakes and low gravity at random times, after a 3-second warning
+- **Everybody rolls the dice**: a random fighter every life. You can also roll just for yourself on the fighter screen
+
+Esc > CHANGE FIGHTER switches fighter from your next life, without leaving the game.
+
 ## Dedicated server
 `./server.sh --bots=4 --skill=2 --frags=25 --name="Basement"` needs only the Godot 4.8 binary (set `GODOT=/path/to/godot`
 if it is not on the PATH) and no display. Players elsewhere use JOIN BY ADDRESS. Traffic is not encrypted and there is
-no password, so prefer a VPN to opening the port to the internet.
+no password, so prefer a VPN to opening the port to the internet. House rules: `--map=meltdown` (or `random`), `--rotate=off`,
+`--chaos=off`, `--dice_all`.
 
 ## Playing against Claude
 Turn on **Play against Claude** in PLAY LAN, or pass `--claude` to the server. Claude picks strategy and trash talk every
@@ -49,6 +60,7 @@ account's usage. Match state, player names and chat are sent to Anthropic. `--cl
 - `scripts/world.gd` authoritative simulation, prediction, events; `scripts/net.gd` connections and discovery
 - `scripts/player.gd` movement shared by server and clients; `scripts/bot_brain.gd`, `scripts/claude_coach.gd` opponents
 - `scripts/defs.gd` weapons, monsters, items, speeds; `levels/` maps as code
+- `scripts/chaos.gd` random events in deathmatch; `scripts/story.gd` the plot
 - `scripts/rig.gd` skeletons and animation; `scripts/models.gd` scenery and materials
 - `tools/` generates all textures, sounds and models (nothing is third-party): `tools/bake.sh [models|textures|sounds] [names]`
 

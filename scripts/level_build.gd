@@ -1,6 +1,9 @@
 class_name LevelBuild
 ## Turns LevelData into meshes, collision and a walking graph.
 
+## Skirting boards, cornices and ledges per wall material; walls not listed stay bare.
+const TRIM := {wallpaper="wood", panel="wood", plaster="wood", brick="concrete", stone="concrete", concrete="metal", tile="metal", goretile="metal", ice="metal", metal="caution", rust="metal", server="metal", files="wood"}
+
 static func build(l: LevelData, parent: Node3D, visuals: bool) -> void:
 	var batches := {}
 	var faces := PackedVector3Array()
@@ -13,19 +16,28 @@ static func build(l: LevelData, parent: Node3D, visuals: bool) -> void:
 			var z0 := z * 2.0
 			var x1 := x0 + 2.0
 			var z1 := z0 + 2.0
-			quad(batches, faces, s.ft, [Vector3(x0, s.f, z0), Vector3(x1, s.f, z0), Vector3(x1, s.f, z1), Vector3(x0, s.f, z1)], Vector3.UP)
+			var by := [l.sec(x - 1, z), l.sec(x + 1, z), l.sec(x, z - 1), l.sec(x, z + 1)]
+			var low := Color(0, 0, 0, 0)    # which sides of the floor meet a wall, and the same for the ceiling
+			var high := Color(0, 0, 0, 0)
+			for i in 4:
+				low[i] = 1.0 if by[i].is_empty() else clampf((by[i].f - s.f) / 1.2, 0, 1)
+				high[i] = 1.0 if by[i].is_empty() else clampf((s.c - by[i].c) / 1.2, 0, 1)
+			quad(batches, faces, s.ft + ("~" if s.sky else ""), [Vector3(x0, s.f, z0), Vector3(x1, s.f, z0), Vector3(x1, s.f, z1), Vector3(x0, s.f, z1)], Vector3.UP, low)
 			var top := [Vector3(x0, s.c, z0), Vector3(x1, s.c, z0), Vector3(x1, s.c, z1), Vector3(x0, s.c, z1)]
-			quad(batches, faces, "" if s.sky else s.ct, top, Vector3.DOWN)
+			quad(batches, faces, "" if s.sky else s.ct, top, Vector3.DOWN, high)
 			if s.roof > -INF:  # free-standing building: give it a walkable lid
-				quad(batches, faces, "metal", [Vector3(x0, s.roof, z0), Vector3(x1, s.roof, z0), Vector3(x1, s.roof, z1), Vector3(x0, s.roof, z1)], Vector3.UP)
+				quad(batches, faces, "metal~" if s.over == INF else "metal", [Vector3(x0, s.roof, z0), Vector3(x1, s.roof, z0), Vector3(x1, s.roof, z1), Vector3(x0, s.roof, z1)], Vector3.UP)
 				var y := minf(s.over, 14.0)   # what hangs above the lid: open sky, or the hall around it
 				quad(batches if s.over < INF else {}, faces, "concrete" if s.over < INF else "", [Vector3(x0, y, z0), Vector3(x1, y, z0), Vector3(x1, y, z1), Vector3(x0, y, z1)], Vector3.DOWN)
 			if s.water > s.f and s.water < s.c:
 				quad(batches, PackedVector3Array(), "water", [Vector3(x0, s.water, z0), Vector3(x1, s.water, z0), Vector3(x1, s.water, z1), Vector3(x0, s.water, z1)], Vector3.UP)
-			wall(l, batches, faces, s, l.sec(x, z - 1), Vector3(x0, 0, z0), Vector3(x1, 0, z0), Vector3.BACK)
-			wall(l, batches, faces, s, l.sec(x, z + 1), Vector3(x0, 0, z1), Vector3(x1, 0, z1), Vector3.FORWARD)
-			wall(l, batches, faces, s, l.sec(x - 1, z), Vector3(x0, 0, z0), Vector3(x0, 0, z1), Vector3.RIGHT)
-			wall(l, batches, faces, s, l.sec(x + 1, z), Vector3(x1, 0, z0), Vector3(x1, 0, z1), Vector3.LEFT)
+			wall(batches, faces, s, by[2], Vector3(x0, 0, z0), Vector3(x1, 0, z0), Vector3.BACK, low[0], low[1])
+			wall(batches, faces, s, by[3], Vector3(x0, 0, z1), Vector3(x1, 0, z1), Vector3.FORWARD, low[0], low[1])
+			wall(batches, faces, s, by[0], Vector3(x0, 0, z0), Vector3(x0, 0, z1), Vector3.RIGHT, low[2], low[3])
+			wall(batches, faces, s, by[1], Vector3(x1, 0, z0), Vector3(x1, 0, z1), Vector3.LEFT, low[2], low[3])
+			if visuals and s.ct in ["ceiling", "concrete", "metal", "rust"] and s.c - s.f > 3.2 and x % 3 == 0 and not by[0].is_empty() and by[0].name == s.name:
+				# ceiling beams
+				bar(batches, "wood" if s.wt in ["wallpaper", "panel", "wood"] else "metal", Vector3(x0 - 0.15, s.c - 0.2, z0), Vector3(x0 + 0.15, s.c, z1), [Vector3.DOWN, Vector3.LEFT, Vector3.RIGHT])
 	var body := StaticBody3D.new()
 	body.name = "Geometry"
 	body.collision_layer = Defs.L_WORLD
@@ -49,42 +61,76 @@ static func build(l: LevelData, parent: Node3D, visuals: bool) -> void:
 		arr[Mesh.ARRAY_NORMAL] = b.n
 		arr[Mesh.ARRAY_TANGENT] = b.t
 		arr[Mesh.ARRAY_TEX_UV] = b.uv
+		arr[Mesh.ARRAY_TEX_UV2] = b.uv2
+		arr[Mesh.ARRAY_COLOR] = b.c
 		var mesh := ArrayMesh.new()
 		mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arr)
-		mesh.surface_set_material(0, Models.surface(m))
+		mesh.surface_set_material(0, Models.skin(m))
 		var mi := MeshInstance3D.new()
 		mi.mesh = mesh
 		if m == "water":
 			mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		parent.add_child(mi)
 
-static func wall(_l: LevelData, batches: Dictionary, faces: PackedVector3Array, s: Dictionary, o: Dictionary, a: Vector3, b: Vector3, n: Vector3) -> void:
+static func wall(batches: Dictionary, faces: PackedVector3Array, s: Dictionary, o: Dictionary, a: Vector3, b: Vector3, n: Vector3, left: float, right: float) -> void:
+	var tone := Color(left, right, 0, clampf((s.c - s.f) / 16.0, 0, 1) if not s.sky else 0.0)
 	if o.is_empty():
 		if s.parapet > 0:   # open rooftop: a low wall to see over, an invisible one to stop you
-			span(batches, faces, s.wt, a, b, s.f, s.f + s.parapet, n)
-			span({}, faces, "", a, b, s.f + s.parapet, s.c, n)
+			span(batches, faces, s.wt, a, b, s.f, s.f + s.parapet, n, tone, s.f)
+			span({}, faces, "", a, b, s.f + s.parapet, s.c, n, tone, s.f)
 			if s.skirt:   # the outside of the building, seen from the ground
-				span(batches, PackedVector3Array(), s.st, a, b, 0.0, s.f + s.parapet, -n)
+				span(batches, PackedVector3Array(), s.st, a, b, 0.0, s.f + s.parapet, -n, Color(0, 0, 0, 0), 0.0)
 		else:
-			span(batches, faces, s.wt, a, b, s.f, s.c, n)
+			span(batches, faces, s.wt, a, b, s.f, s.c, n, tone, s.f)
+			if TRIM.has(s.wt) and s.c - s.f > 2.5 and not s.name.begins_with("door"):
+				var t: String = TRIM[s.wt]
+				var lo := Vector3(minf(a.x, b.x), 0, minf(a.z, b.z))
+				var hi := Vector3(maxf(a.x, b.x), 0, maxf(a.z, b.z))
+				var strips := [[s.f, s.f + 0.16, 0.05]]
+				if s.sky: strips.append([s.f + 4.0, s.f + 4.22, 0.07])   # a ledge breaks up tall facades
+				else: strips.append([s.c - 0.14, s.c, 0.1])
+				for q in strips:
+					var c0: Vector3 = lo + Vector3.UP * q[0]
+					var c1: Vector3 = hi + Vector3.UP * q[1]
+					if n.x + n.z > 0: c1 += n * q[2]
+					else: c0 += n * q[2]
+					bar(batches, t, c0, c1, [n, Vector3.UP, Vector3.DOWN])
 		return
 	if o.f > s.f:
-		span(batches, faces, o.st, a, b, s.f, minf(o.f, s.c), n)
+		span(batches, faces, o.st, a, b, s.f, minf(o.f, s.c), n, tone, s.f)
 	if o.c < s.c:
-		span(batches, faces, s.wt, a, b, maxf(o.c, s.f), s.c if o.roof == -INF else minf(o.roof, s.c), n)
+		span(batches, faces, s.wt, a, b, maxf(o.c, s.f), s.c if o.roof == -INF else minf(o.roof, s.c), n, tone, s.f)
 
-static func span(batches: Dictionary, faces: PackedVector3Array, m: String, a: Vector3, b: Vector3, y0: float, y1: float, n: Vector3) -> void:
+static func bar(batches: Dictionary, m: String, lo: Vector3, hi: Vector3, sides: Array) -> void:
+	## A box, only the faces asked for. For looks: it has no collision.
+	var none := PackedVector3Array()
+	for n: Vector3 in sides:
+		var p := []
+		if n.y != 0:
+			var y := hi.y if n.y > 0 else lo.y
+			p = [Vector3(lo.x, y, lo.z), Vector3(hi.x, y, lo.z), Vector3(hi.x, y, hi.z), Vector3(lo.x, y, hi.z)]
+		elif n.x != 0:
+			var x := hi.x if n.x > 0 else lo.x
+			p = [Vector3(x, lo.y, lo.z), Vector3(x, lo.y, hi.z), Vector3(x, hi.y, hi.z), Vector3(x, hi.y, lo.z)]
+		else:
+			var z := hi.z if n.z > 0 else lo.z
+			p = [Vector3(lo.x, lo.y, z), Vector3(hi.x, lo.y, z), Vector3(hi.x, hi.y, z), Vector3(lo.x, hi.y, z)]
+		quad(batches, none, m, p, n, Color(0, 0, 0, 0), lo.y - 1.0)
+
+static func span(batches: Dictionary, faces: PackedVector3Array, m: String, a: Vector3, b: Vector3, y0: float, y1: float, n: Vector3, tone: Color, ground: float) -> void:
 	if y1 - y0 < 0.001:
 		return
-	quad(batches, faces, m, [Vector3(a.x, y0, a.z), Vector3(b.x, y0, b.z), Vector3(b.x, y1, b.z), Vector3(a.x, y1, a.z)], n)
+	quad(batches, faces, m, [Vector3(a.x, y0, a.z), Vector3(b.x, y0, b.z), Vector3(b.x, y1, b.z), Vector3(a.x, y1, a.z)], n, tone, ground)
 
-static func quad(batches: Dictionary, faces: PackedVector3Array, m: String, p: Array, n: Vector3) -> void:
+static func quad(batches: Dictionary, faces: PackedVector3Array, m: String, p: Array, n: Vector3, tone := Color(0, 0, 0, 0), ground := 0.0) -> void:
+	## tone and the second UV set tell the shader where the neighbouring surfaces are, for corner shadows:
+	## floors carry a flag per side, walls carry left, right and (in alpha) their height.
 	# Godot treats clockwise triangles as front facing.
 	var order := [0, 1, 2, 0, 2, 3]
 	if (p[1] - p[0]).cross(p[2] - p[0]).dot(n) > 0:
 		order = [0, 2, 1, 0, 3, 2]
 	if not batches.has(m):
-		batches[m] = {v=PackedVector3Array(), n=PackedVector3Array(), t=PackedFloat32Array(), uv=PackedVector2Array()}
+		batches[m] = {v=PackedVector3Array(), n=PackedVector3Array(), t=PackedFloat32Array(), uv=PackedVector2Array(), uv2=PackedVector2Array(), c=PackedColorArray()}
 	var b: Dictionary = batches[m]
 	var tan := Vector3.RIGHT if absf(n.y) > 0.5 else Vector3(absf(n.z), 0, absf(n.x))
 	var up := Vector3.BACK if absf(n.y) > 0.5 else Vector3.DOWN
@@ -96,6 +142,8 @@ static func quad(batches: Dictionary, faces: PackedVector3Array, m: String, p: A
 		b.n.append(n)
 		b.t.append_array([tan.x, tan.y, tan.z, sgn])
 		b.uv.append(Vector2(v.dot(tan), v.dot(up)) / 3.0)
+		b.uv2.append(Vector2(v.x - p[0].x, v.z - p[0].z) if absf(n.y) > 0.5 else Vector2((v - p[0]).dot(tan), v.y - ground))
+		b.c.append(tone)
 
 static func nav(l: LevelData) -> AStar3D:
 	## Grid graph with one-way edges, so walkers may drop down but not climb back.
@@ -104,7 +152,7 @@ static func nav(l: LevelData) -> AStar3D:
 		for x in l.w:
 			var s := l.sec(x, z)
 			if not s.is_empty() and s.c - s.f >= 1.8 and s.water - s.f < 1.0:
-				g.add_point(z * l.w + x, Vector3(x * 2 + 1, s.f, z * 2 + 1))
+				g.add_point(z * l.w + x, Vector3(x * 2 + 1, s.f, z * 2 + 1), 40.0 if s.hurt > 0 else 1.0)   # around the molten floor, not through it
 	for id in g.get_point_ids():
 		var x := id % l.w
 		var z := id / l.w

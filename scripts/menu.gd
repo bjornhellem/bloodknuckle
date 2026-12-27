@@ -6,6 +6,9 @@ var title: Label
 var note: Label
 var in_game := false
 var can_save := false
+var arena := false
+var chapter := ""
+var host := false
 var busy := false
 var hero := ""
 var stage: SubViewportContainer = null   # turning 3D model on the fighter screen
@@ -71,6 +74,7 @@ void fragment(){
 
 func clear(t: String) -> void:
 	title.text = t
+	title.add_theme_font_size_override("font_size", 120)
 	note.text = ""
 	busy = false
 	if stage:
@@ -126,6 +130,13 @@ func toggle(t: String, key: String) -> void:
 	show.call()
 	b.pressed.connect(func(): Cfg.set(key, not Cfg.get(key)); show.call(); pick.emit("setting", key))
 
+func choice(t: String, key: String, values: Array, names: Array) -> void:
+	## A button that steps through a list.
+	var b := button("", func(): pass)
+	var show := func(): b.text = "%s: %s" % [t, names[maxi(0, values.find(Cfg.get(key)))]]
+	show.call()
+	b.pressed.connect(func(): Cfg.set(key, values[(values.find(Cfg.get(key)) + 1) % values.size()]); show.call(); pick.emit("setting", key))
+
 func field(value: String, hint: String, f: Callable) -> LineEdit:
 	var e := LineEdit.new()
 	e.text = value
@@ -143,6 +154,11 @@ func main() -> void:
 		if can_save:
 			button("SAVE GAME", saves.bind(true))
 			button("LOAD GAME", saves.bind(false))
+		if chapter:
+			button("THE STORY SO FAR", story.bind(chapter, main, Callable(), "BACK"))
+		if arena:
+			button("CHANGE FIGHTER", fighters.bind(func(): pick.emit("choose", -1 if Cfg.dice else Cfg.fighter), true))
+			if host: button("NEXT MAP", func(): pick.emit("nextmap", null))
 		button("OPTIONS", options)
 		button("LEAVE GAME", func(): pick.emit("leave", null))
 		return
@@ -153,7 +169,7 @@ func main() -> void:
 	button("QUIT", func(): pick.emit("quit", null))
 	note.text = "v%s" % Defs.VERSION
 
-func fighters(then: Callable) -> void:
+func fighters(then: Callable, dice := false) -> void:
 	clear("WHO'S ASKING?")
 	stage = SubViewportContainer.new()
 	stage.stretch = true
@@ -194,10 +210,21 @@ func fighters(then: Callable) -> void:
 	for i in Defs.FIGHTERS.size():
 		var b := button(Defs.FIGHTERS[i].name.to_upper(), func():
 			Cfg.fighter = i
+			if dice: Cfg.dice = false
 			pick.emit("setting", "fighter")
 			then.call())
 		b.mouse_entered.connect(show.bind(i))
 		b.focus_entered.connect(show.bind(i))
+	if dice:
+		var r := button("ROLL THE DICE", func():
+			Cfg.dice = true
+			pick.emit("setting", "dice")
+			then.call())
+		var tease := func():
+			show.call(randi() % Defs.FIGHTERS.size())
+			about.text = "ANYBODY\nA new random fighter every life.\nNo favourites, no excuses."
+		r.mouse_entered.connect(tease)
+		r.focus_entered.connect(tease)
 	about.add_theme_font_size_override("font_size", 22)
 	about.add_theme_color_override("font_color", Color(1, 0.88, 0.7))
 	about.custom_minimum_size.y = 170
@@ -205,7 +232,12 @@ func fighters(then: Callable) -> void:
 	button("BACK", main)
 	show.call(Cfg.fighter)
 
+var page: Label = null
+var typed := 0.0
 func _process(dt: float) -> void:
+	if is_instance_valid(page) and page.is_inside_tree() and page.visible_characters >= 0:
+		typed += dt * 55
+		page.visible_characters = int(typed) if typed < page.text.length() else -1
 	if model:
 		turn += dt * 0.6
 		Models.pose(model, sin(turn) * 0.75, 0, Vector3.ZERO, false, true, false, [2, 3, 9, 1][[ "player", "heavy", "sniper", "runner"].find((model as CharRig).kind)], dt)
@@ -215,7 +247,7 @@ var turn := 0.0
 func difficulty() -> void:
 	clear("HOW ROUGH?")
 	for i in Defs.SKILLS.size():
-		button(Defs.SKILLS[i].name, func(): pick.emit("new", i))
+		button(Defs.SKILLS[i].name, func(): story(Defs.CAMPAIGN[0], func(): pick.emit("new", i), difficulty))
 	button("BACK", main)
 
 func saves(saving: bool) -> void:
@@ -233,19 +265,59 @@ func lan() -> void:
 	clear("PLAY LAN")
 	text("Joins the first game found on your network.\nIf there is none, this computer starts one.")
 	field(Cfg.player_name, "Your name", func(t): Cfg.player_name = Defs.clean(t, 16))
-	button("FIGHTER: " + Defs.FIGHTERS[Cfg.fighter].name.to_upper(), fighters.bind(lan))
+	button("FIGHTER: " + ("ROLL THE DICE" if Cfg.dice else Defs.FIGHTERS[Cfg.fighter].name.to_upper()), fighters.bind(lan, true))
 	button("PLAY", func(): start_busy("Looking for a game..."); pick.emit("lan", null))
 	var adr := field("", "Server address, for example 192.168.1.20", func(_t): pass)
 	button("JOIN BY ADDRESS", func():
 		if adr.text.strip_edges() != "":
 			start_busy("Connecting...")
 			pick.emit("join", adr.text))
-	text("If this computer hosts:")
+	button("HOUSE RULES (WHEN YOU HOST)", rules)
+	button("BACK", main)
+
+func rules() -> void:
+	clear("HOUSE RULES")
+	text("These apply when this computer hosts the game.")
+	choice("MAP", "arena", Defs.ARENAS.keys() + ["random"], Defs.ARENAS.values() + ["SURPRISE ME"])
+	toggle("NEW MAP EVERY ROUND", "rotate")
+	toggle("CHAOS (STORMS, BLACKOUTS, ACID RAIN...)", "chaos")
+	toggle("EVERYBODY ROLLS THE DICE FOR A FIGHTER", "dice_all")
 	slider("Bots", "bots", 0, 7, 1)
 	slider("Bot skill (0-3)", "bot_skill", 0, 3, 1)
 	slider("Frag limit", "frag_limit", 5, 50, 5)
-	toggle("Play against Claude", "claude")
-	button("BACK", main)
+	toggle("PLAY AGAINST CLAUDE", "claude")
+	button("BACK", lan)
+
+func story(id: String, then: Callable, back := Callable(), go := "LET'S GO") -> void:
+	## What happened so far, before the level starts. Any click shows the whole page at once.
+	clear(Story.title(id))
+	title.add_theme_font_size_override("font_size", 78)
+	(get_child(0).material as ShaderMaterial).set_shader_parameter("dim", 0.93)
+	var n := Defs.CAMPAIGN.find(id)
+	var l := Label.new()
+	l.text = "CHAPTER %d OF %d   -   %s" % [n + 1, Defs.CAMPAIGN.size(), LevelData.load_level(id).title]
+	l.add_theme_font_size_override("font_size", 22)
+	l.add_theme_color_override("font_color", Color(1, 0.55, 0.25))
+	box.add_child(l)
+	page = Label.new()
+	page.text = Story.text(id)
+	page.add_theme_font_size_override("font_size", 27)
+	page.add_theme_constant_override("line_spacing", 7)
+	page.add_theme_color_override("font_color", Color(0.95, 0.91, 0.84))
+	page.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.8))
+	page.add_theme_constant_override("outline_size", 6)
+	page.visible_characters = 0
+	page.custom_minimum_size.y = 420
+	box.add_child(page)
+	typed = 0.0
+	button(go, then).grab_focus()
+	if back.is_valid(): button("BACK", back)
+
+func _input(e: InputEvent) -> void:
+	if visible and is_instance_valid(page) and page.is_inside_tree() and page.visible_characters >= 0 and (e is InputEventMouseButton or e is InputEventKey) and e.pressed:
+		if e is InputEventMouseButton and box.get_child_count() > 2 and (box.get_child(2) as Control).get_global_rect().has_point(e.position): return
+		page.visible_characters = -1
+		get_viewport().set_input_as_handled()
 
 func start_busy(s: String) -> void:
 	busy = true
@@ -260,14 +332,14 @@ func options() -> void:
 	slider("Graphics (0-2)", "quality", 0, 2, 1)
 	toggle("Fullscreen", "fullscreen")
 	toggle("Steady frame rate", "steady")
-	text("WASD move   SPACE jump/climb   C crouch   SHIFT walk\nLMB fire   RMB detonate tin cans, or scope (Silas)   Q punch   F kick   E use\n1-0 / wheel weapons   L flashlight   J jetpack   H medic   T chat   TAB scores\nF6 quicksave   F9 quickload")
+	text("WASD move   SPACE jump/climb   C crouch   SHIFT walk\nLMB fire   RMB detonate tin cans, or scope (Silas)   Q punch   F kick   E use\n1-0 / wheel weapons   L flashlight   J jetpack   H medic   T chat   TAB scores\nF6 quicksave   F9 quickload\nUnder water you lose 1 health per second.")
 	button("BACK", main)
 
 func results(s: Dictionary, next := "") -> void:
 	clear("SHIFT COMPLETE" if next != "" else "PAID IN FULL")
 	if next == "":
-		text("The Landlord is evicted, the city is quieter,\nand %s has the car back.\nThere is a parking ticket on it.\n" % (hero if hero else Defs.HERO))
+		text(Story.ENDING % (hero if hero else Defs.HERO))
 	text("Time       %d:%02d\nKills      %d / %d\nSecrets   %d / %d" % [int(s.time) / 60, int(s.time) % 60, s.kills, s.total, s.secrets, s.secrets_total])
 	if next != "":
-		button("NEXT: " + next, func(): pick.emit("next", null))
+		button("NEXT: " + LevelData.load_level(next).title, func(): story(next, func(): pick.emit("next", null)))
 	button("MAIN MENU", func(): pick.emit("leave", null))

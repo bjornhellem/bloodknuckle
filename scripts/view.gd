@@ -260,15 +260,40 @@ func on_event(type: String, a: Array) -> void:
 		"die":
 			var v = world.players.get(a[0])
 			var k = world.players.get(a[1])
+			var how: String = Defs.HOW.get(a[2], a[2])
 			if world.mode == "arena" and v:
-				hud.feed("%s  >  %s" % [k.pname, v.pname] if k else "%s defeated themselves" % v.pname, k.color if k else v.color)
+				var alone: String = how if " " in how and a[2] != "pipe" and a[2] != "mine" else "defeated themselves"
+				hud.feed("%s  [%s]  %s" % [k.pname, how, v.pname] if k else "%s %s" % [v.pname, alone], k.color if k else v.color)
+				hud.scorer = a[1]
+				if v == me: hud.killer = "%s got you: %s" % [k.pname, how] if k else "You " + alone.replace("themselves", "yourself").replace("was ", "were ")
+			elif v == me: hud.killer = ""
 			if a[1] == me.pid:
 				Sfx.ui("frag", -4)
+				cheer(a[2], v.pname if v else "", a[3], a[4])
+		"score":
+			hud.score_t = 6.0
+		"down":
+			if a[0] == me.pid: cheer(a[2], a[1], a[3], 0)
+		"fighter":
+			if a[0] == me.pid:
+				if a[2]: hud.roll(a[1])
+				else: hud.msg("You are now " + me.f.name, Color(1, 0.85, 0.5))
+		"drown":
+			if a[0] == me.pid:
+				hud.hurt_t = maxf(hud.hurt_t, 0.3)
+				hud.hurt_a = INF
+				Sfx.ui("drink", -9, 0.2)
 		"over":
 			var k = world.players.get(a[0])
 			if k: hud.big("%s WINS" % k.pname.to_upper(), k.color, 7)
 		"newround":
 			hud.big("NEW ROUND", Color.WHITE)
+
+func cheer(how: String, who: String, multi: int, streak: int) -> void:
+	var line: String = Defs.GREETS.get(how, ["GOT THEM"]).pick_random()
+	if multi > 1: line = Defs.MULTI[mini(multi, 5)]
+	elif Defs.STREAKS.has(streak): line = "%s: %d IN A ROW" % [Defs.STREAKS[streak], streak]
+	hud.greet(line, who)
 
 func _process(dt: float) -> void:
 	if me == null:
@@ -353,11 +378,11 @@ func look_around(dt: float) -> void:
 	cam.fov = lerpf(base_fov, base_fov / 3.4, smoothstep(0.0, 1.0, zoom))
 	torch.visible = me.light_on and me.alive
 	var s: Dictionary = world.level.sec_at(cam.global_position)
-	var black: bool = not s.is_empty() and s.dark and not world.powered
+	var black: bool = world.black or not s.is_empty() and s.dark and not world.powered or world.black
 	if black and not told_dark:
 		told_dark = true
 		if not me.light_on: hud.big("PRESS L FOR FLASHLIGHT", Color(1, 0.9, 0.6), 4)
-		hud.quip(Defs.QUIPS.dark[0])
+		if world.mode == "solo": hud.quip(Defs.QUIPS.dark[0])
 	var was := dark
 	dark = move_toward(dark, 1.0 if black else 0.0, dt * 1.6)
 	if dark != was and world.env:
@@ -365,6 +390,7 @@ func look_around(dt: float) -> void:
 		e.ambient_light_energy = lerpf(1.15, 0.012, dark)
 		e.fog_light_energy = lerpf(1.0, 0.02, dark)
 		e.reflected_light_source = Environment.REFLECTION_SOURCE_DISABLED if dark > 0.5 else Environment.REFLECTION_SOURCE_SKY
+		if world.black or e.background_energy_multiplier < 1: e.background_energy_multiplier = lerpf(1.0, 0.08, dark)
 		fill.light_energy = lerpf(0.35, 0.06, dark)
 
 func animate_gun(dt: float) -> void:

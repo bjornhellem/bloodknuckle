@@ -4,11 +4,11 @@ cd "$(dirname "$0")/.." || exit 1
 G=${GODOT:-godot}
 OUT=$(mktemp -d)
 [ -d .godot ] || $G --headless --path . --import >/dev/null 2>&1
-SIM=(maps movement combat doors save playthrough playthrough2 playthrough3 playthrough4 playthrough5 playthrough6 campaign fighters guns dark arena claude)
+SIM=(maps movement combat doors save playthrough playthrough2 playthrough3 playthrough4 playthrough5 playthrough6 playthrough7 campaign fighters guns dark water score chaos dice arena arena2 arena3 arena4 arena5 claude)
 [ $# -gt 0 ] && SIM=("$@")
 pids=()
 for t in "${SIM[@]}"; do
-	[ "$t" = net ] && continue
+	[ "$t" = net ] || [ "$t" = move ] && continue
 	fast="--fixed-fps 60"; [ "$t" = claude ] && fast=""
 	$G --headless --path . $fast -- --test="$t" >"$OUT/$t.log" 2>&1 & pids+=($!)
 done
@@ -19,6 +19,12 @@ if [ $# -eq 0 ] || [[ " $* " == *" net "* ]]; then
 	$G --headless --path . -- --test=netclient --port=27990 --name=Ann --seed=1 >"$OUT/client1.log" 2>&1 & pids+=($!)
 	$G --headless --path . -- --test=netclient --port=27990 --name=Bob --seed=2 >"$OUT/client2.log" 2>&1 & pids+=($!)
 	$G --headless --path . -- --test=discover --port=27990 >"$OUT/discover.log" 2>&1 & pids+=($!)
+fi
+if [ $# -eq 0 ] || [[ " $* " == *" move "* ]]; then
+	# A host that changes map while two clients play.
+	$G --headless --path . -- --test=movehost --port=27994 >"$OUT/movehost.log" 2>&1 & pids+=($!)
+	sleep 1
+	for s in 1 2; do $G --headless --path . -- --test=moveclient --port=27994 --name=Mover$s --seed=$s >"$OUT/moveclient$s.log" 2>&1 & pids+=($!); done
 fi
 ( sleep 75; kill "${pids[@]}" $server ) >/dev/null 2>&1 & dog=$!
 wait "${pids[@]}" 2>/dev/null

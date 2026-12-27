@@ -14,8 +14,13 @@ var bots := 4
 var bot_skill := 1
 var claude := false  # let Claude steer one arena bot
 var frag_limit := 20
+var arena := "scrapyard"   # or "random"
+var rotate := true         # the next map after every round
+var chaos := true          # storms, blackouts and other surprises in deathmatch
+var dice := false          # my own fighter is rolled
+var dice_all := false      # house rule: everybody rolls
 var args := {}       # command line: --key=value after "--"
-const SAVED := ["player_name", "sens", "fov", "fighter", "volume", "music", "quality", "steady", "fullscreen", "bots", "bot_skill", "claude", "frag_limit"]
+const SAVED := ["player_name", "sens", "fov", "fighter", "volume", "music", "quality", "steady", "fullscreen", "bots", "bot_skill", "claude", "frag_limit", "arena", "rotate", "chaos", "dice", "dice_all"]
 
 func _enter_tree() -> void:
 	for a in OS.get_cmdline_user_args():
@@ -30,9 +35,15 @@ func _enter_tree() -> void:
 	if args.has("fighter"):
 		fighter = int(args.fighter)
 	fighter = clampi(fighter, 0, Defs.FIGHTERS.size() - 1)
+	if arena != "random" and not Defs.ARENAS.has(arena): arena = "scrapyard"
 	if args.has("name"):
 		player_name = args.name
 	player_name = Defs.clean(player_name, 16)
+
+func rule(key: String) -> bool:
+	## A yes/no house rule; the command line wins: --chaos --chaos=off
+	var v: String = str(args.get(key, "1" if get(key) else "0"))
+	return not v in ["0", "off", "no", "false"]
 
 func save() -> void:
 	if args.has("test"):

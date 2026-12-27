@@ -31,6 +31,12 @@ var fire_t := 0.0
 var frags := 0
 var deaths := 0
 var respawn_t := 0.0
+var choice := 0             # fighter for the next life, -1 rolls the dice
+var air_t := 0.0
+var streak := 0
+var multi := 0
+var last_frag := -99.0
+var shot_at := -99.0
 var shield_t := 0.0         # brief spawn protection
 var queue: Array = []
 var last_seq := 0
@@ -49,7 +55,8 @@ func setup(p_world, id: int, n: String, c: Color, fighter := 0) -> void:
 	pname = n
 	color = c
 	name = "P%d" % id
-	cls = clampi(fighter, 0, Defs.FIGHTERS.size() - 1)
+	choice = clampi(fighter, -1, Defs.FIGHTERS.size() - 1)
+	cls = maxi(0, choice)
 	f = Defs.FIGHTERS[cls]
 	setup_body(Defs.STAND_H, f.r)
 	reset_kit()
@@ -73,6 +80,9 @@ func reset_kit() -> void:
 	light_on = false
 	zoomed = false
 	burn_t = 0.0
+	air_t = 0.0
+	streak = 0
+	multi = 0
 	weapons = [0, 1]
 	weapon = 1
 	want_weapon = 1
@@ -128,6 +138,7 @@ func simulate(cmd: Array, dt: float) -> int:
 		var speed: float = Defs.CROUCH_SPEED if crouched else (Defs.WALK if b & Defs.B_WALK or zoomed else Defs.RUN)
 		speed *= f.speed
 		var tgt := Basis(Vector3.UP, yaw) * wish * speed
+		if world.wind != Vector3.ZERO and world.level.open_sky(global_position): tgt += world.wind * (1.0 if grounded else 1.7)
 		var accel := 12.0 if grounded else (4.5 if wish.length() > 0.1 else 0.6)
 		var h := Vector3(velocity.x, 0, velocity.z).lerp(tgt, 1 - exp(-accel * dt))
 		velocity.x = h.x
@@ -141,7 +152,7 @@ func simulate(cmd: Array, dt: float) -> int:
 			if jet_fuel <= 0:
 				jet_on = false
 		else:
-			velocity.y = maxf(velocity.y - Defs.GRAVITY * dt, -30)
+			velocity.y = maxf(velocity.y - Defs.GRAVITY * world.pull * dt, -30)
 			if pressed & Defs.B_JUMP and (grounded or jumps > 0 and jumps < f.jumps):
 				velocity.y = Defs.JUMP
 				jumps += 1

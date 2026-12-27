@@ -2,6 +2,7 @@ class_name World extends Node3D
 ## One running game. On the server (or in single-player) this is the whole simulation; on a
 ## client it predicts the local player and displays what the server reports.
 signal finished(result: Dictionary)
+signal round_done            # arena: the winner has been admired long enough
 
 var level: LevelData
 var level_id := ""
@@ -28,6 +29,12 @@ var frag_limit := 20
 var coach = null            # ClaudeCoach
 var used_colors := 0
 var dedicated := false
+var chaos: Chaos = null
+var pull := 1.0             # gravity, changed by chaos events
+var wind := Vector3.ZERO
+var black := false          # all lights out
+var dice := false           # everybody gets a random fighter, every life
+var rotate := false         # a new map every round
 var powered := false        # the lights came back on
 var env: WorldEnvironment = null
 # Client prediction
@@ -69,6 +76,10 @@ func start(p_level: String, p_mode: String, p_skill: int, p_server: bool) -> voi
 			active.append(n)
 		if t.type == "secret":
 			stats.secrets_total += 1
+	if mode == "arena":
+		chaos = Chaos.new()
+		add_child(chaos)
+		chaos.setup(self)
 	Net.world = self
 
 func _exit_tree() -> void:
@@ -99,18 +110,24 @@ func add_player(pid: int, pname: String, col := -1, cls := 0) -> Player:
 	add_child(p)
 	players[pid] = p
 	p.is_local = pid == my_pid and not dedicated
-	if visuals and not p.is_local:
-		p.body = Models.fighter(p.cls, p.color)
-		p.add_child(p.body)
-		var tag := Label3D.new()
-		tag.text = pname
-		tag.modulate = p.color.lightened(0.4)
-		tag.billboard = BaseMaterial3D.BILLBOARD_ENABLED
-		tag.pixel_size = 0.004
-		tag.font_size = 48
-		tag.position.y = 2.15
-		p.body.add_child(tag)
+	dress(p)
 	return p
+
+func dress(p: Player) -> void:
+	## The body other people see; replaced when the player becomes another fighter.
+	if not visuals or p.is_local:
+		return
+	if p.body: p.body.queue_free()
+	p.body = Models.fighter(p.cls, p.color)
+	p.add_child(p.body)
+	var tag := Label3D.new()
+	tag.text = p.pname
+	tag.modulate = p.color.lightened(0.4)
+	tag.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+	tag.pixel_size = 0.004
+	tag.font_size = 48
+	tag.position.y = 2.15
+	p.body.add_child(tag)
 
 func add_bot(pname: String, bot_skill: float) -> Player:
 	var p := add_player(next_bot, pname, -1, randi() % Defs.FIGHTERS.size())
@@ -130,19 +147,23 @@ func admit(pid: int, pname: String, cls := 0) -> void:
 		pname = "%s %d" % [base.left(13), i]
 		i += 1
 	var p := add_player(pid, pname, -1, cls)
-	var list := players.values().map(func(q): return [q.pid, q.pname, q.get_meta("col"), q.frags, q.deaths, q.cls])
-	var projs := projectiles.values().map(func(q): return [q.id, q.kind, q.position, q.vel, q.owner_pid, q.normal])
-	Net.welcome.rpc_id(pid, {pid=pid, level=level_id, mode=mode, skill=skill, time=time, players=list, projs=projs, limit=frag_limit,
-		things=things.map(func(t): return 0 if t == null else t.state)})
+	Net.welcome.rpc_id(pid, info_for(pid))
 	respawn(p)
 	emit("join", [pid, pname, p.get_meta("col"), p.cls])
 	emit("msg", [pname + " joined the brawl"])
 	print("[server] %s joined (%d players)" % [pname, human_count()])
 
+func info_for(pid: int) -> Dictionary:
+	var list := players.values().map(func(q): return [q.pid, q.pname, q.get_meta("col"), q.frags, q.deaths, q.cls])
+	var projs := projectiles.values().map(func(q): return [q.id, q.kind, q.position, q.vel, q.owner_pid, q.normal])
+	return {pid=pid, level=level_id, mode=mode, skill=skill, time=time, players=list, projs=projs, limit=frag_limit, dice=dice,
+		chaos=chaos.state() if chaos else ["", 0.0, Vector3.ZERO, 0.0], things=things.map(func(t): return 0 if t == null else t.state)}
+
 func on_welcome(info: Dictionary) -> void:
 	my_pid = info.pid
 	time = info.time
 	frag_limit = info.limit
+	dice = info.dice
 	for q in info.players:
 		if not players.has(q[0]):
 			var p := add_player(q[0], q[1], q[2], q[5])
@@ -153,6 +174,7 @@ func on_welcome(info: Dictionary) -> void:
 			things[i].set_state(info.things[i], true)
 	for q in info.projs:
 		on_event("proj", q)
+	if chaos and info.chaos[0] != "": chaos.apply(info.chaos[0], info.chaos[1], info.chaos[2], minf(info.chaos[3], Chaos.LEAD - 0.1))
 
 func drop_player(pid: int) -> void:
 	if players.has(pid):
@@ -177,6 +199,11 @@ func pick_spawn() -> Array:
 
 func respawn(p: Player) -> void:
 	var s := pick_spawn()
+	if mode == "arena":
+		var roll := dice or p.choice < 0
+		var to := p.choice
+		if roll: to = range(Defs.FIGHTERS.size()).filter(func(i): return i != p.cls).pick_random()
+		if roll or to != p.cls: emit("fighter", [p.pid, to, roll])
 	p.reset_kit()
 	p.crouched = false
 	p.set_height(Defs.STAND_H)
@@ -217,6 +244,7 @@ func server_tick(dt: float) -> void:
 		else:
 			run_queue(p, dt)
 		p.remember(time)
+	if chaos: chaos.tick(dt)
 	for m in monsters.duplicate():
 		m.tick(dt)
 	if tick % 15 == 0:
@@ -226,7 +254,15 @@ func server_tick(dt: float) -> void:
 				else: burn(a)
 	if over_t > 0:
 		over_t -= dt
-		if over_t <= 0 and mode == "arena":
+		if over_t <= 0 and mode == "arena" and rotate:
+			over_t = 0.5   # nobody gets hurt while the next map loads
+			round_done.emit()
+		elif over_t <= 0 and mode == "arena":
+			for t in things:   # barrels and crates are back too
+				if t and t.type in ["barrel", "crate"] and t.state == 0:
+					t.hp = 20
+					t.timer = 0.0
+					set_thing(t.id, 1)
 			for p in players.values():
 				p.frags = 0
 				p.deaths = 0
@@ -288,6 +324,15 @@ func run_cmd(p: Player, c: Array, dt: float) -> void:
 	if not ground.is_empty() and ground.hurt > 0 and p.global_position.y < ground.f + 0.3 and tick % 20 == 0:
 		damage(p, int(ground.hurt), null, Vector3.UP * 2.5, "lava")
 		if not p.alive: return
+	if level.water_at(p.eye()) and over_t <= 0:
+		p.air_t += dt
+		if p.air_t >= 1.0:   # no hiding down there: one health per second, armor does not help
+			p.air_t -= 1.0
+			p.hp -= 1
+			emit("drown", [p.pid])
+			if p.hp <= 0:
+				kill_player(p, null, "drown")
+				return
 	weapons(p, c[5], pressed, dt)
 	if pressed & Defs.B_USE:
 		use(p)
@@ -331,6 +376,7 @@ func weapons(p: Player, b: int, pressed: int, dt: float) -> void:
 	if w.use > 0:
 		p.ammo[w.ammo] -= w.use
 	p.fire_seen += 1
+	p.shot_at = time
 	p.shield_t = 0
 	shoot(p, p.weapon)
 
@@ -362,7 +408,9 @@ func shoot(p: Player, wi: int) -> void:
 		var h := hitscan(from, d, w.range, p, p.view_t)
 		ends.append([h.pos, h.kind, h.normal])
 		if h.kind == 2:
-			damage(h.actor, dmg, p, d * (8.0 if wi == 0 else (3.0 if melee else 1.6)), how)
+			var top: float = h.actor.global_position.y + h.actor.height
+			var head: bool = not melee and not (h.actor is Monster and h.actor.d.has("fly")) and h.pos.y > top - h.actor.height * 0.2
+			damage(h.actor, dmg, p, d * (8.0 if wi == 0 else (3.0 if melee else 1.6)), "head" if head else how)
 		elif h.kind == 3:
 			h.thing.hurt(dmg, p, how)
 	emit("fire", [p.pid, wi, from, ends], false)
@@ -487,6 +535,8 @@ func damage(a, amount: int, by, push: Vector3, kind: String) -> void:
 	a.velocity += push * (a.f.push if a is Player else 1.0)
 	if a is Monster:
 		a.take_hit(amount, by, kind)
+		if not a.alive and by is Player and not a.d.has("boss"):
+			emit("down", [by.pid, a.d.label, method(by, kind), combo(by)])
 		if by is Player:
 			emit("hitmark", [by.pid], false)
 		return
@@ -511,6 +561,10 @@ func kill_player(p: Player, by, kind: String) -> void:
 	p.alive = false
 	p.hp = 0
 	p.deaths += 1
+	p.streak = 0
+	p.multi = 0
+	var n := 0
+	var run := 0
 	p.respawn_t = 2.0
 	p.collision_layer = 0
 	p.velocity = Vector3.ZERO
@@ -518,10 +572,14 @@ func kill_player(p: Player, by, kind: String) -> void:
 	var k := 0
 	if by is Player and by != p:
 		by.frags += 1
+		by.streak += 1
+		n = combo(by)
+		run = by.streak
 		k = by.pid
-	elif by is Player or by == null:
+	elif (by is Player or by == null) and not kind in Defs.WEATHER:
 		p.frags -= 1 if mode == "arena" else 0
-	emit("die", [p.pid, k, kind])
+	kind = method(by, kind)
+	emit("die", [p.pid, k, kind, n, run])
 	for q in projectiles.values():
 		if q.owner_pid == p.pid and q.kind == "pipe":
 			emit("unproj", [q.id])
@@ -533,6 +591,26 @@ func kill_player(p: Player, by, kind: String) -> void:
 	if mode == "arena" and by is Player and by.frags >= frag_limit and over_t <= 0:
 		over_t = 8.0
 		emit("over", [by.pid])
+
+func method(by, kind: String) -> String:
+	## "gun" says little: name the weapon that did it.
+	if kind != "gun" or not by is Player: return kind
+	return {Defs.W.PISTOL: "pistol", Defs.W.SHOTGUN: "shotgun", Defs.W.CHAIN: "chain"}.get(by.weapon, "pistol")
+
+func combo(by: Player) -> int:
+	## How many in quick succession, this one included.
+	by.multi = by.multi + 1 if time - by.last_frag < 3.5 else 1
+	by.last_frag = time
+	return by.multi
+
+func choose(pid: int, cls: int) -> void:
+	## Another fighter for the next life.
+	if players.has(pid) and mode == "arena":
+		players[pid].choice = clampi(cls, -1, Defs.FIGHTERS.size() - 1)
+
+func send_choice(cls: int) -> void:
+	if server: choose(my_pid, cls)
+	else: Net.pick.rpc_id(1, cls)
 
 # --- Things ----------------------------------------------------------------
 func use(p: Player) -> void:
@@ -652,8 +730,19 @@ func on_event(type: String, a: Array) -> void:
 			var p: Player = players.get(a[0])
 			if p:
 				p.alive = false
-				fx.gore(p.global_position + Vector3.UP, 26 if a[2] in ["gun", "kick", "punch", "fire"] else 60)
+				fx.gore(p.global_position + Vector3.UP, 60 if a[2] in ["rocket", "pipe", "mine", "nade", "barrel", "lightning"] else 26)
 				Sfx.at("die", p.global_position)
+		"fighter":
+			var p: Player = players.get(a[0])
+			if p and a[1] != p.cls:
+				p.become(a[1])
+				dress(p)
+		"chaos":
+			if chaos: chaos.apply(a[0], a[1], a[2])
+		"warn":
+			fx.warn(a[0])
+		"bolt":
+			fx.bolt(a[0])
 		"warp":
 			if players.has(a[0]):
 				players[a[0]].global_position = a[1]
@@ -747,6 +836,7 @@ func view_time() -> float:
 	return time if server or clock_off == INF else Time.get_ticks_msec() / 1000.0 + clock_off - 0.1
 
 func client_tick(dt: float) -> void:
+	if chaos: chaos.tick(dt)
 	var me: Player = players.get(my_pid)
 	if me == null or view == null:
 		return
@@ -822,6 +912,14 @@ func from_save(s: Dictionary) -> void:
 	if view:
 		view.look(p.yaw, p.pitch)
 		view.want = p.weapon
+
+var walk := {}
+func walkable(t: Thing) -> bool:
+	## Can you get there without jumping or flying? Worked out once per item, for the bots.
+	if not walk.has(t.id):
+		var path := find_path(nav, level.spawns[0][0], t.global_position)
+		walk[t.id] = path.size() > 0 and Vector2(path[-1].x - t.global_position.x, path[-1].z - t.global_position.z).length() < 2.1 and absf(path[-1].y - t.global_position.y) < 1.3
+	return walk[t.id]
 
 static func find_path(g: AStar3D, from: Vector3, to: Vector3) -> PackedVector3Array:
 	var a := g.get_closest_point(from)

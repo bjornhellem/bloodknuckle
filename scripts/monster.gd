@@ -74,7 +74,7 @@ func take_hit(n: int, by, how: String) -> void:
 		collision_layer = 0
 		collision_mask = Defs.L_WORLD
 		world.stats.kills += 1
-		var gib: bool = how in ["rocket", "pipe", "mine", "barrel"] and not d.has("boss") or hp < -d.hp * 0.8
+		var gib: bool = how in ["rocket", "pipe", "mine", "nade", "barrel"] and not d.has("boss") or hp < -d.hp * 0.8
 		Sfx.at("die", global_position, 0, 0.2)
 		if by is Player and randf() < 0.14:
 			world.emit("quip", [by.pid, Defs.QUIPS["gib" if gib else "kill"].pick_random()])

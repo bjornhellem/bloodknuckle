@@ -76,6 +76,7 @@ func drop_world() -> void:
 		view.queue_free()
 		view = null
 	if world:
+		if world.coach: world.coach.queue_free()
 		Net.world = null
 		world.free()
 		world = null
@@ -87,6 +88,7 @@ func make_world(level: String, mode: String, skill: int, server: bool) -> World:
 	add_child(world)
 	world.start(level, mode, skill, server)
 	world.finished.connect(on_finished)
+	world.round_done.connect(func(): change_map.call_deferred(""))
 	return world
 
 func attach_view(p: Player) -> void:
@@ -148,6 +150,7 @@ func save_game(slot: String) -> void:
 
 func fill_arena() -> void:
 	world.frag_limit = int(Cfg.args.get("frags", Cfg.frag_limit))
+	house_rules()
 	var n := clampi(int(Cfg.args.get("bots", Cfg.bots)), 0, 7)
 	var s := clampi(int(Cfg.args.get("skill", Cfg.bot_skill)), 0, 3)
 	if Cfg.claude or Cfg.args.has("claude"):
@@ -155,10 +158,54 @@ func fill_arena() -> void:
 		world.coach = ClaudeCoach.new()
 		world.coach.world = world
 		world.coach.bot = b
-		world.add_child(world.coach)
+		add_child(world.coach)   # outlives the map
 		n -= 1
 	for i in n:
 		world.add_bot(Defs.BOT_NAMES[i % Defs.BOT_NAMES.size()], Defs.SKILLS[s].bot)
+
+func house_rules() -> void:
+	world.dice = Cfg.rule("dice_all")
+	world.rotate = Cfg.rule("rotate")
+	world.chaos.on = Cfg.rule("chaos")
+
+func first_map() -> String:
+	var m: String = Cfg.args.get("map", Cfg.arena)
+	return m if Defs.ARENAS.has(m) else Defs.ARENAS.keys().pick_random()
+
+func change_map(id: String) -> void:
+	## Server: everybody moves on to the next arena without reconnecting.
+	if world == null or not world.server or world.mode != "arena": return
+	var all: Array = Defs.ARENAS.keys()
+	if id == "": id = all[(all.find(world.level_id) + 1) % all.size()]
+	var old := world
+	var menu_open: bool = menu != null and menu.visible
+	var people := old.players.values().map(func(p): return {pid=p.pid, name=p.pname, col=p.get_meta("col"), cls=p.cls, choice=p.choice, skill=p.brain.skill if p.brain else -1.0, yaw=p.yaw, seq=p.last_seq})
+	var keep := {t=old.time, limit=old.frag_limit, bot=old.next_bot, me=old.my_pid, ded=old.dedicated, colors=old.used_colors, coach=old.coach}
+	old.coach = null
+	make_world(id, "arena", 1, true)
+	world.time = keep.t       # clients order snapshots by time
+	world.frag_limit = keep.limit
+	world.next_bot = keep.bot
+	world.my_pid = keep.me
+	world.dedicated = keep.ded
+	world.used_colors = keep.colors
+	house_rules()
+	for q in people:
+		var p := world.add_player(q.pid, q.name, q.col, q.cls)
+		p.choice = q.choice
+		p.last_seq = q.seq
+		if q.skill >= 0: p.brain = BotBrain.new(world, p, q.skill)
+		if keep.coach and keep.coach.bot_pid == q.pid:
+			keep.coach.move_to(world, p)
+	if not world.dedicated: attach_view(world.players[world.my_pid])
+	for id_ in multiplayer.get_peers():
+		if world.players.has(id_): Net.welcome.rpc_id(id_, world.info_for(id_))
+	for p in world.players.values(): world.respawn(p)
+	if view: view.hud.big(world.level.title, Color(1, 0.5, 0.2))
+	if menu_open:
+		menu.in_game = true
+		show_menu(true)
+	print("[server] now playing " + world.level.title)
 
 func start_server() -> void:
 	## Dedicated server: no local player, no graphics needed.
@@ -169,7 +216,7 @@ func start_server() -> void:
 		return
 	Engine.max_fps = 60
 	Cfg.player_name = Cfg.args.get("name", "Dedicated")
-	make_world("scrapyard", "arena", 1, true)
+	make_world(first_map(), "arena", 1, true)
 	world.dedicated = true
 	world.my_pid = 0
 	fill_arena()
@@ -180,9 +227,9 @@ func host_game() -> void:
 	if err != OK:
 		to_menu("Could not start a server: port %d is in use." % Net.port)
 		return
-	make_world("scrapyard", "arena", 1, true)
+	make_world(first_map(), "arena", 1, true)
 	world.my_pid = 1
-	var p := world.add_player(1, Cfg.player_name if Cfg.player_name else "Player", -1, Cfg.fighter)
+	var p := world.add_player(1, Cfg.player_name if Cfg.player_name else "Player", -1, -1 if Cfg.dice else Cfg.fighter)
 	attach_view(p)
 	fill_arena()
 	world.respawn(p)
@@ -191,9 +238,17 @@ func host_game() -> void:
 	view.hud.msg("Friends can pick PLAY LAN" + (", or join %s" % ips[0] if ips else ""), Color(0.8, 0.9, 1), 12)
 
 func on_joined(info: Dictionary) -> void:
+	# The same message moves us to the next map; command numbers must keep counting up then.
+	var seq: int = world.seq if world else 0
+	var menu_open: bool = world != null and menu != null and menu.visible
 	make_world(info.level, info.mode, info.skill, false)
+	world.seq = seq
 	world.on_welcome(info)
 	attach_view(world.players[info.pid])
+	view.hud.big(world.level.title, Color(1, 0.5, 0.2))
+	if menu_open:
+		menu.in_game = true
+		show_menu(true)
 
 func on_finished(stats: Dictionary) -> void:
 	var done_id := world.get_instance_id()
@@ -207,7 +262,7 @@ func on_finished(stats: Dictionary) -> void:
 		show_menu(true)
 		var i := Defs.CAMPAIGN.find(world.level_id)
 		menu.hero = world.players[world.my_pid].f.name
-		menu.results(stats, LevelData.load_level(Defs.CAMPAIGN[i + 1]).title if i >= 0 and i + 1 < Defs.CAMPAIGN.size() else "")
+		menu.results(stats, Defs.CAMPAIGN[i + 1] if i >= 0 and i + 1 < Defs.CAMPAIGN.size() else "")
 
 func to_menu(why: String) -> void:
 	Net.close()
@@ -216,6 +271,8 @@ func to_menu(why: String) -> void:
 		if why: print(why)
 		return
 	menu.in_game = false
+	menu.arena = false
+	menu.chapter = ""
 	show_menu(true)
 	menu.say(why)
 
@@ -234,6 +291,13 @@ func act(what: String, v) -> void:
 	match what:
 		"new": new_game(v)
 		"next": next_level()
+		"choose":
+			Cfg.save()
+			if world: world.send_choice(v)
+			show_menu(false)
+		"nextmap":
+			show_menu(false)
+			change_map("")
 		"load": load_game(v)
 		"save":
 			save_game(v)
@@ -275,6 +339,9 @@ func _unhandled_input(e: InputEvent) -> void:
 			if world == null or ended:
 				return
 			menu.in_game = true
+			menu.arena = world.mode == "arena"
+			menu.host = world.server
+			menu.chapter = world.level_id if world.mode == "solo" and Story.CHAPTERS.has(world.level_id) else ""
 			menu.can_save = world.mode == "solo" and world.players[world.my_pid].alive
 			show_menu(not menu.visible)
 		KEY_T:

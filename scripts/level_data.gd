@@ -88,9 +88,33 @@ func water_level(p: Vector3) -> float:
 	var s := sec_at(p)
 	return -INF if s.is_empty() else s.water
 
+func open_sky(p: Vector3) -> bool:
+	## Is there nothing but weather above this point?
+	var s := sec_at(p)
+	return not s.is_empty() and (s.sky or s.roof > -INF and s.over == INF and p.y > s.roof - 0.2)
+
+# Arenas are symmetric when turned half a circle: everything below is placed twice.
+func twin(n: String, x: int, z: int, rw: int, rd: int) -> void:
+	rect(n, x, z, rw, rd)
+	rect(n, w - x - rw, d - z - rd, rw, rd)
+
+func twin_stairs(base: String, x: int, z: int, rw: int, rd: int, dir: Vector2i, f0: float, step: float) -> void:
+	stairs(base, x, z, rw, rd, dir, f0, step)
+	stairs(base, w - x - rw, d - z - rd, rw, rd, -dir, f0, step)
+
+func twin_thing(type: String, x: float, z: float, o := {}) -> void:
+	thing(type, x, z, o)
+	var p := o.duplicate()
+	if p.has("yaw"): p.yaw += 180
+	thing(type, w - 1 - x, d - 1 - z, p)
+
+func twin_spawn(x: float, z: float, yaw_deg: float) -> void:
+	spawn(x, z, yaw_deg)
+	spawn(w - 1 - x, d - 1 - z, yaw_deg + 180)
+
 static func load_level(id: String) -> LevelData:
 	var l: LevelData = LevelData.new()
-	if not id in Defs.CAMPAIGN + ["scrapyard"]:
+	if not id in Defs.CAMPAIGN + Defs.ARENAS.keys():
 		id = "scrapyard"
 	load("res://levels/%s.gd" % id).build(l)
 	return l

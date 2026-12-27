@@ -177,6 +177,28 @@ func mark(pos: Vector3, n: Vector3) -> void:
 	if decals.size() > 48:
 		decals.pop_front().queue_free()
 
+func warn(pos: Vector3) -> void:
+	## Lightning is about to hit here.
+	Sfx.at("slot", pos, -4, 0.3)
+	if not enabled: return
+	for i in 4:
+		get_tree().create_timer(i * 0.26, false).timeout.connect(func():
+			burst(pos + Vector3.UP * 0.1, 16, Color(0.55, 0.8, 1), 4.5, 0.4, 0.05, 6, 9.0)
+			flash(pos + Vector3.UP * 0.5, Color(0.5, 0.75, 1), 2.0 + i, 5, 0.2))
+
+func bolt(pos: Vector3) -> void:
+	Sfx.at("thunder", pos + Vector3.UP * 4, 8)
+	if not enabled: return
+	var at := pos + Vector3(randf_range(-6, 6), 34, randf_range(-6, 6))
+	for i in 9:   # a ragged line from the clouds
+		var to := at.lerp(pos, 1.0 / (9 - i)) + (Vector3(randf_range(-1.6, 1.6), 0, randf_range(-1.6, 1.6)) if i < 8 else Vector3.ZERO)
+		var b := Models.beam(at, to, Color(0.7, 0.85, 1), 0.06)
+		b.material_override = Models.mat(Color(0.75, 0.88, 1), 0, 0.5, 14.0)
+		add_child(b)
+		get_tree().create_timer(0.16 + randf() * 0.1).timeout.connect(b.queue_free)
+		at = to
+	flash(pos + Vector3.UP * 5, Color(0.7, 0.82, 1), 16, 45, 0.35)
+
 var casings := 0
 func casing(pos: Vector3, vel: Vector3, shell := false) -> void:
 	## Ejected brass: a simple hop, one bounce, then gone.

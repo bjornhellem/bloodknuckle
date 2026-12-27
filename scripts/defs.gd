@@ -3,8 +3,8 @@ class_name Defs
 
 const TITLE := "BLOODKNUCKLE"
 const HERO := "Knox Harlan"
-const VERSION := "0.3.0"
-const PROTOCOL := 3
+const VERSION := "0.4.0"
+const PROTOCOL := 4
 const TICK := 1.0 / 60.0
 
 # Movement (metres, seconds)
@@ -41,7 +41,8 @@ const L_ACTOR := 2
 
 enum W { BOOT, PISTOL, SHOTGUN, CHAIN, ROCKET, PIPE, MINE, FLAME, NADE, RAIL, FIST }
 const SLOTS := 10          # selectable weapons; the fist has its own key
-const CAMPAIGN := ["neon_gutter", "dead_weight", "blackout", "house_edge", "hard_hat", "penthouse"]
+const CAMPAIGN := ["neon_gutter", "dead_weight", "blackout", "house_edge", "paper_trail", "hard_hat", "penthouse"]
+const ARENAS := {scrapyard="SCRAPYARD SLAM", meltdown="MELTDOWN", high_tide="HIGH TIDE", cold_cuts="COLD CUTS", checkout="CHECKOUT TIME"}
 
 ## Playable characters. spread, melee, push: multipliers. scope: every gun can zoom.
 const FIGHTERS := [
@@ -58,7 +59,7 @@ const WEAPONS := [
 	{name="POSTMAN", ammo="rockets", rate=0.8, dmg=95, pellets=0, spread=0.0, range=0.0, use=1, snd="rocket", auto=true},
 	{name="TIN CANS", ammo="pipes", rate=0.55, dmg=110, pellets=0, spread=0.0, range=0.0, use=1, snd="throw", auto=false},
 	{name="PARTY CRASHER", ammo="mines", rate=0.7, dmg=120, pellets=0, spread=0.0, range=2.6, use=1, snd="throw", auto=false},
-	{name="CREME BRULEE", ammo="fuel", rate=0.07, dmg=6, pellets=0, spread=0.0, range=8.5, use=1, snd="flame", auto=true},
+	{name="CREME BRULEE", ammo="fuel", rate=0.07, dmg=4, pellets=0, spread=0.0, range=8.5, use=1, snd="flame", auto=true},
 	{name="HOUSEWARMER", ammo="nades", rate=0.6, dmg=100, pellets=0, spread=0.0, range=0.0, use=1, snd="thunk", auto=true},
 	{name="LAST CALL", ammo="slugs", rate=1.25, dmg=130, pellets=0, spread=0.0, range=120.0, use=1, snd="rail", auto=true},
 	{name="KNUCKLES", ammo="", rate=0.3, dmg=17, pellets=1, spread=0.0, range=2.1, use=0, snd="punch", auto=false},
@@ -119,11 +120,26 @@ const QUIPS := {
 	boss=["You must be management."],
 	landlord=["You towed my car, fat man."],
 	evicted=["Consider this my notice."],
-	exit=["Shift's over.", "I'm going off meat.", "Never liked the train.", "The house always loses.", "Next stop: the man himself.", "Found my car."],
+	exit=["Shift's over.", "I'm going off meat.", "Never liked the train.", "The house always loses.", "Now it's in writing.", "Next stop: the man himself.", "Found my car."],
 	jackpot=["Finally, a landlord that pays me.", "Beginner's luck."],
 	dark=["Who forgot the power bill?"],
 	fountain=["Tastes like pennies."],
 }
+
+## What you read when you put somebody down. Keyed by how it happened.
+const GREETS := {
+	head=["HEADSHOT", "RIGHT BETWEEN THE EYES", "HATS OFF"],
+	pistol=["PUNCTURED", "SMALL GUN, BIG DAY"], shotgun=["DING DONG", "DOOR SLAMMED"], chain=["STITCHED UP", "HEMMED IN"],
+	kick=["GET THE BOOT", "SHOE SIZE: LETHAL"], punch=["BLOODY KNUCKLES", "LIGHTS OUT", "FACE, MEET FIST"],
+	rocket=["SPECIAL DELIVERY", "SIGNED FOR"], pipe=["CANNED", "BOOM. RECYCLED"], mine=["PARTY'S OVER", "WATCH YOUR STEP"],
+	nade=["HOUSEWARMED", "CATCH!"], fire=["WELL DONE", "CRISPY"], rail=["LAST CALL", "STRAIGHT THROUGH"], barrel=["BARREL OF LAUGHS", "OVER A BARREL"],
+}
+const MULTI := {2: "DOUBLE EVICTION", 3: "TRIPLE EVICTION", 4: "WHOLE FLOOR CLEARED", 5: "CONDEMNED THE BUILDING"}
+const STREAKS := {5: "ON A ROLL", 8: "UNTOUCHABLE", 12: "OWNS THE PLACE"}
+## Kill feed words, and what the loser is told.
+const HOW := {head="headshot", pistol="pistol", shotgun="shotgun", chain="chaingun", kick="boot", punch="fist", rocket="rocket", pipe="tin can", mine="trip mine", nade="grenade", fire="fire", rail="railgun", barrel="barrel",
+	fall="fell a long way", lava="took a bath in molten steel", drown="forgot to breathe", acid="melted in the rain", lightning="was struck by lightning", quake="fell over"}
+const WEATHER := ["acid", "lightning"]   # deaths that cost no points
 
 const BOT_NAMES := ["Lugnut", "Dog Ear", "Mister Pickle", "Gravel", "Tax Season", "Big Oof", "Crowbar", "Wet Floor"]
 const COLORS := [Color(0.9, 0.25, 0.15), Color(0.15, 0.5, 1), Color(0.2, 0.85, 0.3), Color(1, 0.8, 0.1), Color(0.8, 0.3, 1), Color(0.1, 0.9, 0.9), Color(1, 0.5, 0.1), Color(0.95, 0.95, 0.95)]
