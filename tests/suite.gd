@@ -1111,31 +1111,51 @@ func test_snipe() -> void:
 	var foe := w.add_player(7, "Target")
 	w.respawn(foe)
 	ok(foe.global_position.distance_to(p.global_position) > 17, "two players never share a roof")
-	for shot in [["body", 0.9, true], ["head", 1.72, false]]:   # an aimed shot across the gap
+	for shot in [["body", 0.9, true, 1.62, 1.0], ["head", 1.72, false, 1.62, 1.0], ["crouched, over the low wall", 0.9, true, 0.87, 1.0], ["straight, without allowing for the drop", 0.9, null, 1.62, 0.0]]:
 		var a := l.at(66.0, 42.0)
 		var found := false
+		var e: Vector3 = Vector3.UP * shot[3]
 		for u in cells[0]:
-			for v in cells[1]:
-				if not found and w.sees(u + Vector3.UP * 1.62, v + Vector3.UP * 0.9) and w.sees(u + Vector3.UP * 1.62, v + Vector3.UP * 1.72):
+			for v in cells[3 if shot[2] == null else 1]:   # straight: at somebody far away
+				if found: break
+				if shot[3] < 1 and w.ray(u + Vector3.UP * 0.5, u + Vector3.UP * 0.5 + (v - u).normalized() * 2.5).is_empty(): continue
+				if w.sees(u + e, v + Vector3.UP * 0.9) and w.sees(u + e, v + Vector3.UP * 1.72):
 					found = true
 					p.global_position = u + Vector3.UP * 0.05
 					foe.global_position = v + Vector3.UP * 0.05
 		ok(found, "a clear line between two roofs")
+		if not foe.alive:
+			var there := foe.global_position
+			w.respawn(foe)
+			foe.global_position = there
 		foe.trail.clear()
 		foe.hp = foe.f.hp
 		foe.shield_t = 0
 		p.fire_t = 0
+		var low: int = Defs.B_CROUCH if shot[3] < 1 else 0
+		cmd[5] = low
 		await ticks(20)
 		var to: Vector3 = foe.global_position + Vector3.UP * shot[1] - p.eye()
+		var away := to.length()
+		var read := w.gauge(p.eye(), to.normalized(), p)
+		ok(absf(read - away) < 1.0, "the range finder says %.0f m, it is %.0f" % [read, away])
+		to.y += Defs.drop(away) * shot[4]
 		cmd[3] = atan2(-to.x, -to.z)
 		cmd[4] = atan2(to.y, Vector2(to.x, to.z).length())
-		cmd[5] = Defs.B_ZOOM
+		cmd[5] = Defs.B_ZOOM | low
 		await ticks(20)
-		cmd[5] = Defs.B_ZOOM | Defs.B_FIRE
+		cmd[5] = Defs.B_ZOOM | Defs.B_FIRE | low
 		await ticks(3)
 		cmd[5] = 0
+		if shot[2] == null:
+			ok(foe.hp == foe.f.hp and Defs.drop(away) > 1, "%s: at %.0f m the bullet falls %.1f m and misses" % [shot[0], away, Defs.drop(away)])
+			continue
+		ok(p.crouched == (low != 0), "crouched or not")
 		ok(foe.alive == shot[2] and foe.hp < foe.f.hp, "%s shot at %.0f m leaves %d health" % [shot[0], to.length(), foe.hp])
 	w.respawn(foe)
+	for q in [Vector3(1, 0, 0), Vector3(-1, 0, 0), Vector3(0, 0, 1), Vector3(0.7, 0.3, 0.6).normalized(), Vector3.UP]:
+		var hit := w.ray(Vector3(84, 40, 84), Vector3(84, 40, 84) + q * 400)
+		ok(w.gauge(Vector3(84, 40, 84), q, p) < 0, "no distance to the sky: %s %s" % [q, hit.get("position")])
 	var zip: Thing = null
 	for t in w.things:
 		if t and t.type == "zip" and (zip == null or t.global_position.distance_to(p.global_position) < zip.global_position.distance_to(p.global_position)): zip = t

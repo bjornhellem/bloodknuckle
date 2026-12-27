@@ -269,6 +269,7 @@ func snipe(dt: float) -> Array:
 		b |= Defs.B_ZOOM
 		var at: Vector3 = foe.center() if world.sees(me.eye(), foe.center()) else foe.eye() + Vector3.DOWN * 0.1
 		var to: Vector3 = at - me.eye()
+		to.y += Defs.drop(to.length())   # the bullet falls
 		var ty := atan2(-to.x, -to.z) + err.x
 		var tp := atan2(to.y, Vector2(to.x, to.z).length()) + err.y
 		var rate := 1 - exp(-lerpf(4, 9, skill) * dt)

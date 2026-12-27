@@ -3,8 +3,8 @@ class_name Defs
 
 const TITLE := "BLOODKNUCKLE"
 const HERO := "Knox Harlan"
-const VERSION := "0.5.0"
-const PROTOCOL := 5
+const VERSION := "0.6.0"
+const PROTOCOL := 6
 const TICK := 1.0 / 60.0
 
 # Movement (metres, seconds)
@@ -44,6 +44,8 @@ const SLOTS := 10          # selectable weapons; the fist has its own key
 const CAMPAIGN := ["neon_gutter", "dead_weight", "blackout", "house_edge", "paper_trail", "hard_hat", "penthouse"]
 const ARENAS := {scrapyard="SCRAPYARD SLAM", meltdown="MELTDOWN", high_tide="HIGH TIDE", cold_cuts="COLD CUTS", checkout="CHECKOUT TIME", breakfast="BREAKFAST OF CHUMPS"}
 const SNIPER := {rooftops="ROOM WITH A VIEW"}   # maps for the snipers-only game
+const BULLET_SPEED := 140.0   # the rifle: m/s, and how fast its bullet falls. The scope's marks follow from these.
+const BULLET_FALL := 14.0
 const SHARP := 2           # the fighter everybody plays there
 
 ## Playable characters. spread, melee, push: multipliers. scope: every gun can zoom.
@@ -157,3 +159,10 @@ static func clean(s: String, n: int) -> String:
 		if out.length() >= n:
 			break
 	return out.strip_edges()
+
+static func drop(d: float) -> float:
+	## How far below the crosshair a rifle bullet is after d metres.
+	return BULLET_FALL / 2 * (d / BULLET_SPEED) ** 2
+
+static func arc(from: Vector3, dir: Vector3, d: float) -> Vector3:
+	return from + dir * d + Vector3.DOWN * drop(d)

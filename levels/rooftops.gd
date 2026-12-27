@@ -28,12 +28,12 @@ static func build(l: LevelData) -> void:
 		# From one end to the other: roof, two steps, a raised deck
 		for c in 7: l.rect("r%d_%d" % [i, [0, 0, 0, 1, 2, 3, 3][6 - c if flip else c]], x + c, z, 1, 5)
 		var at := func(c: float, d: float) -> Vector2: return Vector2(x + (6 - c if flip else c), z + d)
-		# Low walls to shoot over, here and there missing
+		# Low walls to shoot over, also crouched (eyes at 0.87), here and there missing
 		for c in 7:
 			for d in 5:
 				for e in [[c == 0, Vector2(-0.42, 0), 90], [c == 6, Vector2(0.42, 0), 90], [d == 0, Vector2(0, -0.42), 0], [d == 4, Vector2(0, 0.42), 0]]:
 					if e[0] and rng.randf() > 0.2:
-						l.thing("prop", x + c + e[1].x, z + d + e[1].y, {kind="box", size=Vector3(2.0, 0.95 if rng.randf() < 0.8 else 1.7, 0.3), tex=LOOK[i][0], yaw=e[2]})
+						l.thing("prop", x + c + e[1].x, z + d + e[1].y, {kind="box", size=Vector3(2.0, 0.72 if rng.randf() < 0.8 else 1.7, 0.3), tex=LOOK[i][0], yaw=e[2]})
 		var out := z + 2 > 42   # the shed turns its back to the outside
 		var s: Vector2 = at.call(0.75, 3.3 if out else 0.7)
 		l.thing("prop", s.x, s.y, {kind="shed", yaw=0 if out else 180})

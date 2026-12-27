@@ -32,7 +32,7 @@ From the source: install Godot 4.8 and double-click `play.command`, or run `./pl
 |---|---|---|---|
 | WASD, mouse | move, look | 1-9, 0, wheel | weapons |
 | Space | jump, swim up, jetpack up | J | jetpack on/off |
-| C | crouch, dive | H | use medkit |
+| C, Ctrl (Mac: C, Option) | crouch, dive | H | use medkit |
 | Shift | walk | T / Tab | chat / scores |
 | Left mouse | fire | F6 / F9 | quicksave / quickload |
 | Right mouse | detonate tin cans, or scope (Silas) | Esc | menu |
@@ -49,6 +49,8 @@ and Breakfast of Chumps: a breakfast table where you are the size of a sugar cub
 the spilled milk. A slice of toast throws you up on the toaster. Push somebody over the edge and the point is yours.
 
 **Snipers only** is a game of its own on its own map, Room With a View: ten rooftops, one player on each, too far apart to jump.
+Bullets fall: 0.6 m at 40 m, 2.3 m at 80, 5.1 m at 120. The scope shows the distance to what you point at; then raise the rifle until
+the mark with that number is on the target.
 Everybody is Silas Quill with a scoped rifle. A headshot is final, a body shot takes two. The zip line (E) moves you to an empty roof.
 
 PLAY LAN > HOUSE RULES applies when your computer hosts:

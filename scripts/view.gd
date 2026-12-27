@@ -24,6 +24,8 @@ var fist_t := 0.0
 var torch: SpotLight3D
 var base_fov := 60.0
 var zoom := 0.0
+var metres := -1.0     # range finder in the scope; keeps the last reading while you aim above the target
+var metres_t := 0.0    # seconds since that reading
 var dark := 0.0
 var told_dark := false
 var fill: OmniLight3D
@@ -124,6 +126,7 @@ func _unhandled_input(e: InputEvent) -> void:
 			MOUSE_BUTTON_WHEEL_DOWN: cycle(-1)
 	elif e is InputEventKey and e.pressed and not e.echo:
 		match e.physical_keycode:
+			KEY_CTRL: if CROUCH != KEY_CTRL: hud.msg("On a Mac, crouch with C or Option", Color(1, 0.85, 0.5))
 			KEY_SPACE: tap |= Defs.B_JUMP
 			KEY_E: tap |= Defs.B_USE
 			KEY_Q: tap |= Defs.B_PUNCH
@@ -147,6 +150,9 @@ func cycle(d: int) -> void:
 		if want in me.weapons and (Defs.WEAPONS[want].use == 0 or me.ammo[Defs.WEAPONS[want].ammo] > 0):
 			return
 
+# macOS turns Ctrl + click into a right click, so with Ctrl you could not shoot while crouching.
+var CROUCH := KEY_ALT if OS.get_name() == "macOS" else KEY_CTRL
+
 func make_cmd() -> Array:
 	if script_input:
 		return script_input.call()
@@ -158,7 +164,7 @@ func make_cmd() -> Array:
 		if Input.is_physical_key_pressed(KEY_A) or Input.is_physical_key_pressed(KEY_LEFT): m.x -= 1
 		if Input.is_physical_key_pressed(KEY_D) or Input.is_physical_key_pressed(KEY_RIGHT): m.x += 1
 		if Input.is_physical_key_pressed(KEY_SPACE): b |= Defs.B_JUMP
-		if Input.is_physical_key_pressed(KEY_C) or Input.is_physical_key_pressed(KEY_CTRL): b |= Defs.B_CROUCH
+		if Input.is_physical_key_pressed(KEY_C) or Input.is_physical_key_pressed(CROUCH): b |= Defs.B_CROUCH
 		if Input.is_physical_key_pressed(KEY_SHIFT): b |= Defs.B_WALK
 		if Input.is_physical_key_pressed(KEY_E): b |= Defs.B_USE
 		if Input.mouse_mode == Input.MOUSE_MODE_CAPTURED and Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT): b |= Defs.B_FIRE
@@ -380,6 +386,14 @@ func look_around(dt: float) -> void:
 	var z := 1.0 if me.zoomed and me.alive else 0.0
 	zoom = move_toward(zoom, z, dt * 7)
 	cam.fov = lerpf(base_fov, base_fov / power(), smoothstep(0.0, 1.0, zoom))
+	metres_t += dt
+	if zoom > 0.6:
+		var m: float = world.gauge(cam.global_position, -cam.global_transform.basis.z, me)
+		if m >= 0:
+			metres = m
+			metres_t = 0.0
+		elif metres_t > 5: metres = -1.0
+	else: metres = -1.0
 	torch.visible = me.light_on and me.alive
 	var s: Dictionary = world.level.sec_at(cam.global_position)
 	var black: bool = world.black or not s.is_empty() and s.dark and not world.powered or world.black

@@ -69,9 +69,10 @@ func start(m) -> void:
 		for q in w.monsters: q.atk = maxf(q.atk, 1.2)
 		if s.size() > 5 and s[5] == "scope" and w.level.snipe:   # find somebody to look at
 			for t in 40:
-				var seen: Array = w.players.values().filter(func(q): return q != p and q.alive and w.sees(p.eye(), q.center()))
+				var seen: Array = w.players.values().filter(func(q): return q != p and q.alive and q.center().distance_to(p.eye()) > 40 and w.sees(p.eye(), q.center()))
 				if seen:
 					var to: Vector3 = seen[0].center() - p.eye()
+					if i == 5: to.y += Defs.drop(to.length())
 					main.view.look(atan2(-to.x, -to.z), atan2(to.y, Vector2(to.x, to.z).length()))
 				await get_tree().create_timer(0.04).timeout
 		else: await get_tree().create_timer(1.6).timeout

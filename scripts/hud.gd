@@ -112,7 +112,16 @@ func _draw() -> void:
 		draw_line(c - Vector2(rad, 0), c - Vector2(16, 0), Color(0, 0, 0, 0.9), 2)
 		draw_line(c + Vector2(16, 0), c + Vector2(rad, 0), Color(0, 0, 0, 0.9), 2)
 		draw_line(c + Vector2(0, 16), c + Vector2(0, rad), Color(0, 0, 0, 0.9), 2)
-		for i in range(1, 6): draw_line(c + Vector2(-9, i * rad / 6), c + Vector2(9, i * rad / 6), Color(0, 0, 0, 0.9), 2)
+		if me.weapon == Defs.W.RIFLE:   # where the bullet is after so many metres
+			for m in range(20, 201, 20):
+				var y := size.y / 2 * Defs.drop(m) / m / tan(deg_to_rad(view.cam.fov) / 2)
+				if y > rad - 20: break
+				var half := 14 if m % 40 == 0 else 7
+				draw_line(c + Vector2(-half, y), c + Vector2(half, y), Color(0, 0, 0, 0.9), 2)
+				if m % 40 == 0: txt(str(m), c + Vector2(22, y + 6), 16, Color(1, 0.95, 0.85))
+		if view.metres >= 0:
+			txt("%d m" % roundi(view.metres), c + Vector2(-70, -26), 26, Color(1, 0.35, 0.2, 1.0 if view.metres_t < 0.1 else 0.55), 2)
+		else: txt("-- m", c + Vector2(-70, -26), 26, Color(1, 0.35, 0.2, 0.55), 2)
 		draw_circle(c, 2.5, Color(1, 0.1, 0.05))
 	# Crosshair
 	elif me.alive:

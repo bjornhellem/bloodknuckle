@@ -125,13 +125,26 @@ func shot(pid: int, wi: int, from: Vector3, ends: Array) -> void:
 		if who: flame(src, who.aim(), torch_n % 3 == 0)
 		return
 	if wi == Defs.W.RIFLE:   # the trail hangs in the air for a moment: now they know where you are
-		var b := Models.beam(src, ends[0][0], Color(1, 0.85, 0.6), 0.03)
-		b.material_override = b.material_override.duplicate()
-		b.material_override.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		var end: Vector3 = ends[0][0]
+		var d := src.distance_to(end)
+		var way := (end + Vector3.UP * Defs.drop(d) - src) / maxf(d, 0.01)
+		var n := clampi(int(d / 8), 1, 16)
+		var at := src
+		var mat: StandardMaterial3D = null
+		var b := Node3D.new()
 		add_child(b)
+		for i in n:
+			var next := Defs.arc(src, way, d * (i + 1) / n)
+			var part := Models.beam(at, next, Color(1, 0.85, 0.6), 0.03)
+			if mat == null:
+				mat = part.material_override.duplicate()
+				mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+			part.material_override = mat
+			b.add_child(part)
+			at = next
 		var t := b.create_tween().set_parallel()
-		t.tween_property(b.material_override, "albedo_color:a", 0.0, 0.8)
-		t.tween_property(b.material_override, "emission_energy_multiplier", 0.0, 0.8)
+		t.tween_property(mat, "albedo_color:a", 0.0, 0.8)
+		t.tween_property(mat, "emission_energy_multiplier", 0.0, 0.8)
 		t.chain().tween_callback(b.queue_free)
 	if wi == Defs.W.RAIL:
 		var b := Models.beam(src, ends[0][0], Color(0.4, 0.75, 1), 0.035)

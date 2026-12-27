@@ -426,7 +426,7 @@ func shoot(p: Player, wi: int) -> void:
 			d = (dir + Basis(Vector3.UP, p.yaw) * Basis(Vector3.RIGHT, p.pitch) * Vector3(cos(a) * o, sin(a) * o, 0)).normalized()
 		elif spread > 0:
 			d = (dir + Basis(Vector3.UP, p.yaw) * Vector3(randfn(0, spread), randfn(0, spread), 0)).normalized()
-		var h := hitscan(from, d, w.range, p, p.view_t)
+		var h := lob(from, d, w.range, p, p.view_t) if wi == Defs.W.RIFLE else hitscan(from, d, w.range, p, p.view_t)
 		ends.append([h.pos, h.kind, h.normal])
 		if h.kind == 2:
 			var top: float = h.actor.global_position.y + h.actor.height
@@ -496,6 +496,30 @@ func hitscan(from: Vector3, dir: Vector3, dist: float, shooter, at_t: float) -> 
 			dist = t
 			out = {pos=from + dir * t, normal=-dir, kind=2, actor=a}
 	return out
+
+func lob(from: Vector3, dir: Vector3, dist: float, shooter, at_t: float) -> Dictionary:
+	## A bullet that falls on its way: short straight pieces along the curve, until one of them hits.
+	const PIECE := 5.0
+	var a := from
+	var out := {}
+	for i in int(dist / PIECE):
+		var b := Defs.arc(from, dir, (i + 1) * PIECE)
+		out = hitscan(a, (b - a).normalized(), a.distance_to(b), shooter, at_t)
+		if out.kind != 0: break
+		a = b
+	return out
+
+func gauge(from: Vector3, dir: Vector3, me: Player) -> float:
+	## The range finder: metres to whatever is in the middle of the scope, or -1 for open sky.
+	var d := 400.0
+	var hit := ray(from, from + dir * d)
+	if hit: d = from.distance_to(hit.position)
+	for a in players.values() + monsters:
+		if a == me or not a.alive: continue
+		var t := capsule_hit(from, dir, d, a.global_position, a.height, a.radius)
+		if t >= 0: d = minf(d, t)
+	var end := from + dir * d   # the walls around the map cannot be seen: that is sky too
+	return d if d < 400 and end.x > 0.5 and end.z > 0.5 and end.x < level.w * 2 - 0.5 and end.z < level.d * 2 - 0.5 else -1.0
 
 static func capsule_hit(from: Vector3, dir: Vector3, dist: float, feet: Vector3, h: float, r: float) -> float:
 	var a := feet + Vector3.UP * minf(r, h / 2)

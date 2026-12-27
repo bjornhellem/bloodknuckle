@@ -393,7 +393,7 @@ func options() -> void:
 	slider("Graphics (0-2)", "quality", 0, 2, 1)
 	toggle("Fullscreen", "fullscreen")
 	toggle("Steady frame rate", "steady")
-	text("WASD move   SPACE jump/climb   C crouch   SHIFT walk\nLMB fire   RMB detonate tin cans, or scope (Silas)   Q punch   F kick   E use\n1-0 / wheel weapons   L flashlight   J jetpack   H medic   T chat   TAB scores\nF6 quicksave   F9 quickload\nUnder water you lose 1 health per second.")
+	text("WASD move   SPACE jump/climb   C crouch, dive   SHIFT walk\nLMB fire   RMB detonate tin cans, or scope (Silas)   Q punch   F kick   E use\n1-0 / wheel weapons   L flashlight   J jetpack   H medic   T chat   TAB scores\nF6 quicksave   F9 quickload\nUnder water you lose 1 health per second.")
 	button("BACK", main)
 
 func results(s: Dictionary, next := "") -> void:
