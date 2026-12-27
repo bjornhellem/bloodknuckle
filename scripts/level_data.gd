@@ -1,0 +1,96 @@
+class_name LevelData extends RefCounted
+## A level is a grid of 2 m cells. Every cell belongs to a sector with its own floor and
+## ceiling height, in the spirit of the Build engine. Things (doors, items, monsters) sit on top.
+
+const CELL := 2.0
+var title := ""
+var w := 0
+var d := 0
+var cells := PackedInt32Array()
+var sectors: Array[Dictionary] = []
+var names := {}
+var things: Array[Dictionary] = []
+var spawns: Array = []  # [Vector3, yaw]
+var areas := {}         # name -> Vector3, used by the AI opponent
+var fog := Color(0.12, 0.1, 0.2)
+var music := "music"
+var route: Array = []    # main path through the level, in order: used by the automatic playtest
+
+func setup(p_title: String, width: int, depth: int) -> void:
+	title = p_title
+	w = width
+	d = depth
+	cells.resize(w * d)
+	cells.fill(-1)
+
+func sector(n: String, f: float, c: float, ft: String, wt: String, ct := "", o := {}) -> void:
+	var s := {name=n, f=f, c=c, ft=ft, wt=wt, ct=ct, sky=ct == "", st=wt, water=-INF, roof=-INF, hurt=0, parapet=0.0, dark=false, over=INF, skirt=false}
+	s.merge(o, true)
+	names[n] = sectors.size()
+	sectors.append(s)
+
+func rect(n: String, x: int, z: int, rw: int, rd: int) -> void:
+	var idx: int = names.get(n, -1)
+	for j in range(z, z + rd):
+		for i in range(x, x + rw):
+			cells[j * w + i] = idx
+
+func stairs(base: String, x: int, z: int, rw: int, rd: int, dir: Vector2i, f0: float, step: float) -> void:
+	## One step per cell along dir, starting at floor height f0.
+	var n := rw if dir.x != 0 else rd
+	for i in n:
+		var s: Dictionary = sectors[names[base]].duplicate()
+		var nm := "%s_%d_%d_%d" % [base, x, z, i]
+		s.f = f0 + step * i
+		s.name = nm
+		if s.get("slope", false):
+			s.c = s.f + 4.0
+		names[nm] = sectors.size()
+		sectors.append(s)
+		var k := i if (dir.x + dir.y) > 0 else n - 1 - i
+		if dir.x != 0:
+			rect(nm, x + k, z, 1, rd)
+		else:
+			rect(nm, x, z + k, rw, 1)
+
+func thing(type: String, x: float, z: float, o := {}) -> int:
+	var t := {type=type, id=things.size(), pos=at(x, z)}
+	t.pos.y += o.get("y", 0.0)
+	t.merge(o, true)
+	things.append(t)
+	return t.id
+
+func at(x: float, z: float) -> Vector3:
+	var s := sec(int(floor(x + 0.5)), int(floor(z + 0.5)))
+	return Vector3((x + 0.5) * CELL, 0.0 if s.is_empty() else s.f, (z + 0.5) * CELL)
+
+func spawn(x: float, z: float, yaw_deg: float) -> void:
+	spawns.append([at(x, z) + Vector3.UP * 0.05, deg_to_rad(yaw_deg)])
+
+func sec(x: int, z: int) -> Dictionary:
+	if x < 0 or z < 0 or x >= w or z >= d:
+		return {}
+	var i := cells[z * w + x]
+	return {} if i < 0 else sectors[i]
+
+func cell_of(p: Vector3) -> Vector2i:
+	return Vector2i(int(floor(p.x / CELL)), int(floor(p.z / CELL)))
+
+func sec_at(p: Vector3) -> Dictionary:
+	var c := cell_of(p)
+	return sec(c.x, c.y)
+
+func water_at(p: Vector3) -> bool:
+	var s := sec_at(p)
+	return not s.is_empty() and p.y < s.water
+
+func water_level(p: Vector3) -> float:
+	var s := sec_at(p)
+	return -INF if s.is_empty() else s.water
+
+static func load_level(id: String) -> LevelData:
+	var l: LevelData = LevelData.new()
+	if not id in Defs.CAMPAIGN + ["scrapyard"]:
+		id = "scrapyard"
+	load("res://levels/%s.gd" % id).build(l)
+	return l

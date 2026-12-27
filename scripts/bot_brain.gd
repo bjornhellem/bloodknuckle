@@ -1,0 +1,202 @@
+class_name BotBrain
+## Plays a Player by producing the same commands a human client would send.
+## `orders` lets a slower strategist (see ClaudeCoach) steer the reflexes below.
+var world
+var me: Player
+var skill := 0.5
+var orders := {}
+var yaw := 0.0
+var pitch := 0.0
+var foe: Player = null
+var foe_t := 0.0
+var spotted := 0.0
+var last_seen := Vector3.ZERO
+var goal := Vector3.ZERO
+var goal_t := 0.0
+var path: PackedVector3Array = []
+var path_t := 0.0
+var strafe := 1.0
+var strafe_t := 0.0
+var err := Vector2.ZERO
+var err_t := 0.0
+var stuck := 0.0
+var last := Vector3.ZERO
+var scan := 0.0
+var wpn := 1
+
+func _init(w, p: Player, s: float) -> void:
+	world = w
+	me = p
+	skill = s
+
+func provoked(by: Player) -> void:
+	if foe == null or randf() < 0.4:
+		foe = by
+		foe_t = 2.5
+		last_seen = by.global_position
+
+func usable_weapons() -> Array:
+	return me.weapons.filter(func(i): return i in [1, 2, 3, 4, 7, 8, 9] and me.ammo[Defs.WEAPONS[i].ammo] > 0)
+
+func choose_weapon(dist: float) -> int:
+	var own := usable_weapons()
+	var pref: int = orders.get("weapon", -1)
+	if pref in own and not (pref in [4, 8] and dist < 4) and not (pref == 7 and dist > 9):
+		return pref
+	for i in ([9, 4, 3, 1, 2] if dist > 14 else ([7, 2, 3, 4, 1, 9] if dist < 7 else [8, 4, 3, 9, 2, 1])):
+		if i in own and not (i in [4, 8] and dist < 5):
+			return i
+	return 0
+
+func look_for_foe() -> void:
+	var best: Player = null
+	var score := INF
+	for p: Player in world.players.values():
+		if p == me or not p.alive or p.shield_t > 0:
+			continue
+		var d := p.global_position.distance_to(me.global_position)
+		if d > 45:
+			continue
+		var to := (p.global_position - me.global_position).normalized()
+		if d > 5 and to.dot(Basis(Vector3.UP, yaw) * Vector3.FORWARD) < 0.1 and p != foe:
+			continue
+		if not world.sees(me.eye(), p.center()):
+			continue
+		if p.pid == orders.get("target", 0): d *= 0.3
+		if p == foe: d *= 0.7
+		if d < score:
+			score = d
+			best = p
+	if best:
+		if best != foe: spotted = 0
+		foe = best
+		foe_t = 1.5
+		last_seen = best.global_position
+
+func pick_goal() -> void:
+	goal_t = randf_range(5, 9)
+	var stance: String = orders.get("stance", "")
+	if orders.has("goto") and world.level.areas.has(orders["goto"]) and randf() < 0.75:
+		goal = world.level.areas[orders["goto"]]
+		return
+	if stance == "hunt":
+		var t: Player = world.players.get(orders.get("target", 0))
+		if t and t.alive:
+			goal = t.global_position
+			goal_t = 2
+			return
+	var best := -INF
+	for t in world.things:
+		if t == null or t.type != "pickup" or t.state != 1:
+			continue
+		if world.level.water_at(t.global_position + Vector3.UP * 0.5):
+			continue   # bots do not dive
+		var k: Dictionary = Defs.PICKUPS[t.o.kind]
+		var v := 0.0
+		if k.has("hp"): v = (me.f.hp - me.hp) * 1.3 + (25 if k.cap > 100 else 0)
+		if k.has("armor"): v = (100 - me.armor) * 0.5
+		if k.has("weapon") and not k.weapon in [5, 6] and not k.weapon in me.weapons: v = 80
+		elif k.has("ammo") and k.ammo in ["shells", "chain", "rockets"] and me.ammo[k.ammo] < 20: v = 22
+		if stance == "collect": v *= 1.6
+		v -= t.global_position.distance_to(me.global_position) * 0.9
+		v += randf() * 18
+		if v > best and v > 0:
+			best = v
+			goal = t.global_position
+	if best == -INF:
+		goal = world.level.spawns.pick_random()[0]
+
+func think(dt: float) -> Array:
+	var b := 0
+	if not me.alive:
+		foe = null
+		path.clear()
+		goal_t = 0
+		yaw = me.yaw
+		return [0, 0.0, 0.0, yaw, 0.0, 0, 1, world.time]
+	scan -= dt
+	if scan <= 0:
+		scan = 0.12
+		look_for_foe()
+	foe_t -= dt
+	if foe and (foe_t <= 0 or not foe.alive or not world.players.has(foe.pid)):
+		foe = null
+	goal_t -= dt
+	if goal_t <= 0 or goal.distance_to(me.global_position) < 1.4:
+		pick_goal()
+		path_t = 0
+	# --- Where to go
+	var stance: String = orders.get("stance", "")
+	var dist := foe.global_position.distance_to(me.global_position) if foe else INF
+	var visible: bool = foe != null and foe_t > 1.2
+	var hurt := me.hp < (60 if stance == "defensive" else 25)
+	var fighting := visible and not hurt and stance != "collect"
+	var move := Vector3.ZERO
+	strafe_t -= dt
+	if strafe_t <= 0:
+		strafe_t = randf_range(0.35, 1.1)
+		strafe = -strafe if randf() < 0.75 else strafe
+	path_t -= dt
+	if path_t <= 0:
+		path_t = 0.7
+		path = World.find_path(world.nav, me.global_position, last_seen if foe and not hurt and stance != "collect" else goal)
+	while path.size() > 0 and Vector2(path[0].x - me.global_position.x, path[0].z - me.global_position.z).length() < 0.7:
+		path.remove_at(0)
+	var way := Vector3.ZERO
+	if path.size() > 0:
+		way = path[0] - me.global_position
+		way.y = 0
+		way = way.normalized()
+	if fighting and absf(foe.global_position.y - me.global_position.y) < 2.5:
+		var to := foe.global_position - me.global_position
+		to.y = 0
+		to = to.normalized()
+		var want := 16.0 if stance == "defensive" else (5.0 if stance == "aggressive" else 9.0)
+		var fwd := clampf((dist - want) * 0.3, -1, 1)
+		move = to * fwd + to.cross(Vector3.UP) * strafe * lerpf(0.5, 1.0, skill)
+		if fwd > 0.5: move = way + to.cross(Vector3.UP) * strafe * 0.5
+		if world.ray(me.center(), me.center() + move.normalized() * 1.2): strafe = -strafe
+		if randf() < 0.008 * (1 + skill): b |= Defs.B_JUMP
+	else:
+		move = way
+	# --- Getting unstuck
+	stuck = stuck + dt if last.distance_to(me.global_position) < 0.02 and move.length() > 0.3 else maxf(0, stuck - dt * 2)
+	last = me.global_position
+	if stuck > 0.35: b |= Defs.B_JUMP
+	if stuck > 1.0:
+		stuck = 0
+		goal_t = 0
+		strafe = -strafe
+	if me.in_water: b |= Defs.B_JUMP
+	# --- Aiming
+	var ty := yaw
+	var tp := 0.0
+	err_t -= dt
+	if err_t <= 0:
+		err_t = 0.3
+		err = Vector2(randfn(0, 1), randfn(0, 1)) * lerpf(0.11, 0.018, skill)
+	if foe:
+		spotted += dt
+		var aim_at: Vector3 = foe.center() if visible else last_seen + Vector3.UP
+		wpn = choose_weapon(dist)
+		if visible and wpn == 4:
+			aim_at += foe.velocity * (dist / 27.0) * skill + Vector3.DOWN * 0.7
+		if visible and wpn == 8:
+			aim_at += foe.velocity * (dist / 21.0) * skill + Vector3.UP * (dist * dist * 0.02 - 1.2)
+		var to := aim_at - me.eye()
+		ty = atan2(-to.x, -to.z) + err.x
+		tp = atan2(to.y, Vector2(to.x, to.z).length()) + err.y
+	elif move.length() > 0.1:
+		ty = atan2(-move.x, -move.z)
+	var rate := 1 - exp(-lerpf(5, 16, skill) * dt)
+	yaw = lerp_angle(yaw, ty, rate)
+	pitch = lerpf(pitch, tp, rate)
+	if visible and spotted > lerpf(0.55, 0.14, skill) and absf(angle_difference(yaw, ty)) < 0.12:
+		if wpn > 0 or dist < 2.3:
+			b |= Defs.B_FIRE
+		if dist < 2.0: b |= Defs.B_KICK
+	if me.kick_t > 0: b &= ~Defs.B_KICK
+	if me.medkit > 0 and me.hp < 50: b |= Defs.B_MED
+	if world.tick % 2 == 0: b &= ~(Defs.B_JUMP | Defs.B_MED)   # these act on the press, so release them too
+	var l := Basis(Vector3.UP, -yaw) * move.limit_length(1)
+	return [0, l.x, l.z, yaw, pitch, b, wpn, world.time]

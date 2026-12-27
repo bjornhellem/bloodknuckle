@@ -1,0 +1,298 @@
+extends Node
+## Program entry. Reads the command line, shows menus and starts or stops games.
+var world: World = null
+var view: LocalView = null
+var menu: Menu = null
+var ui: CanvasLayer
+var chat: LineEdit = null
+var ended := false
+
+func _ready() -> void:
+	process_mode = PROCESS_MODE_ALWAYS
+	Net.joined.connect(on_joined)
+	Net.failed.connect(func(why): to_menu(why))
+	Net.lost.connect(func(why): to_menu(why))
+	if Cfg.args.has("test"):
+		var suite: GDScript = load("res://tests/suite.gd")
+		if suite == null or not suite.can_instantiate():
+			get_tree().quit(1)   # does not compile: fail now instead of idling
+			return
+		var t: Node = suite.new()
+		t.main = self
+		add_child(t)
+		return
+	if Cfg.args.has("server"):
+		start_server()
+		return
+	if Cfg.args.has("gallery"):
+		add_child(load("res://tests/gallery.gd").new())
+		return
+	build_ui()
+	if Cfg.args.has("level"):
+		new_game(int(Cfg.args.get("skill", 1)), Cfg.args.level)
+	elif Cfg.args.has("connect"):
+		act("join", Cfg.args.connect)
+	elif Cfg.args.has("host"):
+		host_game()
+	elif Cfg.args.has("lan"):
+		act("lan", null)
+	else:
+		to_menu("")
+	if Cfg.args.has("perf"):
+		load("res://tests/perf.gd").new().start(self)
+	if Cfg.args.has("shot"):
+		load("res://tests/shots.gd").new().start(self)
+
+func build_ui() -> void:
+	apply_window()
+	add_child(Pace.new())
+	ui = CanvasLayer.new()
+	ui.layer = 10
+	add_child(ui)
+	menu = Menu.new()
+	ui.add_child(menu)
+	menu.pick.connect(act)
+	chat = LineEdit.new()
+	chat.placeholder_text = "Say something..."
+	chat.max_length = 120
+	chat.visible = false
+	chat.position = Vector2(28, 250)
+	chat.size = Vector2(620, 40)
+	chat.text_submitted.connect(func(t): world.send_chat(t) if world else null; close_chat())
+	ui.add_child(chat)
+
+func apply_window() -> void:
+	if DisplayServer.get_name() == "headless":
+		return
+	var want := DisplayServer.WINDOW_MODE_FULLSCREEN if Cfg.fullscreen else DisplayServer.WINDOW_MODE_WINDOWED
+	if DisplayServer.window_get_mode() != want:
+		DisplayServer.window_set_mode(want)
+
+# --- Starting and stopping -------------------------------------------------
+func drop_world() -> void:
+	get_tree().paused = false
+	ended = false
+	if view:
+		view.queue_free()
+		view = null
+	if world:
+		Net.world = null
+		world.free()
+		world = null
+
+func make_world(level: String, mode: String, skill: int, server: bool) -> World:
+	drop_world()
+	world = World.new()
+	world.name = "World"
+	add_child(world)
+	world.start(level, mode, skill, server)
+	world.finished.connect(on_finished)
+	return world
+
+func attach_view(p: Player) -> void:
+	view = LocalView.new()
+	add_child(view)
+	view.setup(world, p)
+	view.process_mode = PROCESS_MODE_PAUSABLE
+	world.process_mode = PROCESS_MODE_PAUSABLE
+	view.wants_reload.connect(func():
+		var s := SaveGame.newest()
+		if s != "": load_game.call_deferred(s))
+	Sfx.play_music("music")
+	if menu:
+		show_menu(false)
+
+func new_game(skill: int, level := "neon_gutter", autosave := true, cls := Cfg.fighter) -> void:
+	Net.close()
+	make_world(level, "solo", skill, true)
+	world.my_pid = 1
+	var p := world.add_player(1, Defs.FIGHTERS[cls].name, -1, cls)
+	attach_view(p)
+	world.respawn(p)
+	view.hud.big(world.level.title, Color(1, 0.3, 0.15))
+	if level == Defs.CAMPAIGN[0]: view.hud.quip(Defs.QUIPS.start[0])
+	if autosave:
+		SaveGame.write("auto", world.to_save())
+
+func next_level() -> void:
+	## Weapons, ammunition and gear come along; keycards do not.
+	var i := Defs.CAMPAIGN.find(world.level_id)
+	if i < 0 or i + 1 >= Defs.CAMPAIGN.size():
+		return
+	var kit := world.players[1].pack_status() as Array
+	var fuel: float = world.players[1].jet_fuel
+	new_game(world.skill, Defs.CAMPAIGN[i + 1], false, world.players[1].cls)
+	var p: Player = world.players[1]
+	kit[0] = maxi(kit[0], int(p.f.hp) / 2)
+	kit[6] = []
+	p.unpack_status(kit)
+	p.jet_fuel = fuel
+	p.want_weapon = p.weapon
+	view.want = p.weapon
+	SaveGame.write("auto", world.to_save())
+
+func load_game(slot: String) -> bool:
+	var d := SaveGame.read(slot)
+	if d.is_empty() or d.things.size() > LevelData.load_level(d.level).things.size():
+		return false   # missing, damaged, or from a different version of the map
+	new_game(d.skill, d.level, false)
+	world.from_save(d)
+	view.hud.big_t = 0
+	view.hud.msg("Loaded " + slot, Color(0.6, 1, 0.6))
+	return true
+
+func save_game(slot: String) -> void:
+	if world and world.mode == "solo" and world.players[1].alive and not ended:
+		var ok := SaveGame.write(slot, world.to_save())
+		view.hud.msg("Game saved" if ok else "SAVING FAILED", Color(0.6, 1, 0.6) if ok else Color.RED)
+
+func fill_arena() -> void:
+	world.frag_limit = int(Cfg.args.get("frags", Cfg.frag_limit))
+	var n := clampi(int(Cfg.args.get("bots", Cfg.bots)), 0, 7)
+	var s := clampi(int(Cfg.args.get("skill", Cfg.bot_skill)), 0, 3)
+	if Cfg.claude or Cfg.args.has("claude"):
+		var b := world.add_bot("Claude", Defs.SKILLS[s].bot)
+		world.coach = ClaudeCoach.new()
+		world.coach.world = world
+		world.coach.bot = b
+		world.add_child(world.coach)
+		n -= 1
+	for i in n:
+		world.add_bot(Defs.BOT_NAMES[i % Defs.BOT_NAMES.size()], Defs.SKILLS[s].bot)
+
+func start_server() -> void:
+	## Dedicated server: no local player, no graphics needed.
+	var err := Net.host()
+	if err != OK:
+		printerr("Cannot open UDP port %d: %s" % [Net.port, error_string(err)])
+		get_tree().quit(1)
+		return
+	Engine.max_fps = 60
+	Cfg.player_name = Cfg.args.get("name", "Dedicated")
+	make_world("scrapyard", "arena", 1, true)
+	world.dedicated = true
+	world.my_pid = 0
+	fill_arena()
+	print("%s %s server ready on UDP port %d (discovery on %d)" % [Defs.TITLE, Defs.VERSION, Net.port, Net.DISCOVERY])
+
+func host_game() -> void:
+	var err := Net.host()
+	if err != OK:
+		to_menu("Could not start a server: port %d is in use." % Net.port)
+		return
+	make_world("scrapyard", "arena", 1, true)
+	world.my_pid = 1
+	var p := world.add_player(1, Cfg.player_name if Cfg.player_name else "Player", -1, Cfg.fighter)
+	attach_view(p)
+	fill_arena()
+	world.respawn(p)
+	view.hud.big("YOU ARE HOSTING", Color(1, 0.5, 0.2))
+	var ips := Array(IP.get_local_addresses()).filter(func(a): return a.begins_with("192.168.") or a.begins_with("10.") or a.begins_with("172."))
+	view.hud.msg("Friends can pick PLAY LAN" + (", or join %s" % ips[0] if ips else ""), Color(0.8, 0.9, 1), 12)
+
+func on_joined(info: Dictionary) -> void:
+	make_world(info.level, info.mode, info.skill, false)
+	world.on_welcome(info)
+	attach_view(world.players[info.pid])
+
+func on_finished(stats: Dictionary) -> void:
+	var done_id := world.get_instance_id()
+	await get_tree().create_timer(1.6).timeout
+	if world == null or world.get_instance_id() != done_id:   # quit or loaded a save meanwhile
+		return
+	ended = true
+	get_tree().paused = true
+	if menu:
+		menu.in_game = true
+		show_menu(true)
+		var i := Defs.CAMPAIGN.find(world.level_id)
+		menu.hero = world.players[world.my_pid].f.name
+		menu.results(stats, LevelData.load_level(Defs.CAMPAIGN[i + 1]).title if i >= 0 and i + 1 < Defs.CAMPAIGN.size() else "")
+
+func to_menu(why: String) -> void:
+	Net.close()
+	drop_world()
+	if menu == null:
+		if why: print(why)
+		return
+	menu.in_game = false
+	show_menu(true)
+	menu.say(why)
+
+func show_menu(on: bool) -> void:
+	menu.visible = on
+	if on:
+		menu.main()
+	if view:
+		view.active = not on
+	if world:
+		get_tree().paused = on and world.mode == "solo"
+	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE if on or Cfg.args.has("shot") else Input.MOUSE_MODE_CAPTURED
+
+# --- Menu actions ----------------------------------------------------------
+func act(what: String, v) -> void:
+	match what:
+		"new": new_game(v)
+		"next": next_level()
+		"load": load_game(v)
+		"save":
+			save_game(v)
+			show_menu(false)
+		"resume": show_menu(false)
+		"leave": to_menu("")
+		"quit":
+			Cfg.save()
+			get_tree().quit()
+		"setting":
+			Sfx.apply()
+			if v == "fullscreen": apply_window()
+			Cfg.save()
+		"join":
+			Cfg.save()
+			if Net.join(v) != OK:
+				to_menu("That address does not work.")
+		"lan":
+			Cfg.save()
+			# A random pause settles who hosts when two people press PLAY together.
+			await get_tree().create_timer(randf() * 0.4).timeout
+			var games := await Net.find_games()
+			games = games.filter(func(g): return g.players < g.max)
+			if games.is_empty():
+				host_game()
+			else:
+				Net.join(games[0].address)
+
+func close_chat() -> void:
+	chat.visible = false
+	chat.text = ""
+	if view: view.active = not menu.visible
+
+func _unhandled_input(e: InputEvent) -> void:
+	if menu == null or not (e is InputEventKey) or not e.pressed or e.echo:
+		return
+	match e.physical_keycode:
+		KEY_ESCAPE:
+			if world == null or ended:
+				return
+			menu.in_game = true
+			menu.can_save = world.mode == "solo" and world.players[world.my_pid].alive
+			show_menu(not menu.visible)
+		KEY_T:
+			if world and world.mode == "arena" and not menu.visible:
+				view.active = false
+				chat.visible = true
+				chat.grab_focus.call_deferred()
+				get_viewport().set_input_as_handled()
+		KEY_F6:
+			if world and not menu.visible: save_game("quick")
+		KEY_F9:
+			if world and world.mode == "solo" and not ended: load_game("quick")
+
+func _input(e: InputEvent) -> void:
+	if chat and chat.visible and e is InputEventKey and e.pressed and e.keycode == KEY_ESCAPE:
+		close_chat()
+		get_viewport().set_input_as_handled()
+
+func _notification(n: int) -> void:
+	if n == NOTIFICATION_WM_CLOSE_REQUEST:
+		Cfg.save()

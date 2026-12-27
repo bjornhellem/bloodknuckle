@@ -1,0 +1,192 @@
+class_name Player extends Actor
+## A human or an arena bot. simulate() runs identically on the server and as client
+## prediction, so everything it reads must be part of pack_move()/unpack_move().
+var pid := 0
+var pname := "Player"
+var color := Color.WHITE
+var brain = null            # BotBrain for bots
+var yaw := 0.0
+var pitch := 0.0
+var crouched := false
+var in_water := false
+var jet_on := false
+var jet_fuel := 0.0
+var prev_b := 0
+var kick_t := 0.0
+var punch_t := 0.0
+var light_on := false
+var zoomed := false
+var jumps := 0            # used since leaving the ground
+var cls := 0
+var f: Dictionary = Defs.FIGHTERS[0]
+# Server-side state
+var armor := 0
+var ammo := {}
+var weapons: Array = []
+var weapon := 1
+var want_weapon := 1
+var keys: Array = []
+var medkit := 0
+var fire_t := 0.0
+var frags := 0
+var deaths := 0
+var respawn_t := 0.0
+var shield_t := 0.0         # brief spawn protection
+var queue: Array = []
+var last_seq := 0
+var starve := 0
+var view_t := 0.0           # server time the shooter was looking at
+var fire_seen := 0          # increments per shot so clients can animate
+var last_hurt := -99.0
+# Client-side presentation
+var body: Node3D = null
+var snaps: Array = []
+var is_local := false
+
+func setup(p_world, id: int, n: String, c: Color, fighter := 0) -> void:
+	world = p_world
+	pid = id
+	pname = n
+	color = c
+	name = "P%d" % id
+	cls = clampi(fighter, 0, Defs.FIGHTERS.size() - 1)
+	f = Defs.FIGHTERS[cls]
+	setup_body(Defs.STAND_H, f.r)
+	reset_kit()
+
+func become(fighter: int) -> void:
+	cls = clampi(fighter, 0, Defs.FIGHTERS.size() - 1)
+	f = Defs.FIGHTERS[cls]
+	radius = f.r
+	shape.radius = f.r
+
+static func no_ammo() -> Dictionary:
+	var d := {}
+	for k in Defs.AMMO_MAX: d[k] = 0
+	return d
+
+func reset_kit() -> void:
+	hp = f.hp
+	armor = 0
+	ammo = no_ammo()
+	ammo.pistol = 48
+	light_on = false
+	zoomed = false
+	burn_t = 0.0
+	weapons = [0, 1]
+	weapon = 1
+	want_weapon = 1
+	medkit = 0
+	jet_fuel = 0.0
+	jet_on = false
+	keys = []
+	fire_t = 0.0
+	prev_b = 0
+	alive = true
+
+func eye() -> Vector3:
+	return global_position + Vector3.UP * (height - 0.18)
+
+func aim() -> Vector3:
+	return -(Basis(Vector3.UP, yaw) * Basis(Vector3.RIGHT, pitch)).z
+
+func simulate(cmd: Array, dt: float) -> int:
+	## cmd: [seq, mx, mz, yaw, pitch, buttons, weapon, view_time]. Returns newly pressed buttons.
+	yaw = cmd[3]
+	pitch = clampf(cmd[4], -1.55, 1.55)
+	var b: int = cmd[5]
+	var pressed := b & ~prev_b
+	prev_b = b
+	kick_t = maxf(0, kick_t - dt)
+	punch_t = maxf(0, punch_t - dt)
+	zoomed = f.scope and (b & Defs.B_ZOOM) != 0 and weapon > 0 and not weapon in [Defs.W.PIPE, Defs.W.MINE]
+	if pressed & Defs.B_LIGHT: light_on = not light_on
+	if grounded: jumps = 0
+	in_water = world.level.water_at(global_position + Vector3.UP * minf(1.0, height * 0.6))
+	var crouch := (b & Defs.B_CROUCH) != 0 and not in_water and not jet_on
+	if crouch and not crouched:
+		crouched = true
+		set_height(Defs.CROUCH_H)
+	elif not crouch and crouched and not test_move(global_transform, Vector3.UP * (Defs.STAND_H - Defs.CROUCH_H + 0.03)):
+		crouched = false
+		set_height(Defs.STAND_H)
+	if pressed & Defs.B_JET and jet_fuel > 0:
+		jet_on = not jet_on
+	var wish := Vector3(cmd[1], 0, cmd[2]).limit_length(1.0)
+	if in_water:
+		jet_on = false
+		var dir := Basis(Vector3.UP, yaw) * Basis(Vector3.RIGHT, pitch) * wish
+		if b & Defs.B_JUMP: dir.y += 1
+		if b & Defs.B_CROUCH: dir.y -= 1
+		velocity = velocity.lerp(dir.limit_length(1.0) * Defs.SWIM, 1 - exp(-5 * dt))
+		var surface: float = world.level.water_level(global_position)
+		if b & Defs.B_JUMP and global_position.y + height * 0.6 > surface - 0.35:
+			# Bob at the surface, or haul yourself out when there is a ledge ahead.
+			var ahead := Basis(Vector3.UP, yaw) * wish
+			velocity.y = Defs.JUMP * 1.25 if ahead.length() > 0.2 and test_move(global_transform, ahead * 0.5) else 3.0
+	else:
+		var speed: float = Defs.CROUCH_SPEED if crouched else (Defs.WALK if b & Defs.B_WALK or zoomed else Defs.RUN)
+		speed *= f.speed
+		var tgt := Basis(Vector3.UP, yaw) * wish * speed
+		var accel := 12.0 if grounded else (4.5 if wish.length() > 0.1 else 0.6)
+		var h := Vector3(velocity.x, 0, velocity.z).lerp(tgt, 1 - exp(-accel * dt))
+		velocity.x = h.x
+		velocity.z = h.z
+		if jet_on:
+			var climb := 0.0
+			if b & Defs.B_JUMP: climb = Defs.JET_SPEED
+			if b & Defs.B_CROUCH: climb = -Defs.JET_SPEED
+			velocity.y = lerpf(velocity.y, climb, 1 - exp(-6 * dt))
+			jet_fuel = maxf(0, jet_fuel - Defs.JET_BURN * dt)
+			if jet_fuel <= 0:
+				jet_on = false
+		else:
+			velocity.y = maxf(velocity.y - Defs.GRAVITY * dt, -30)
+			if pressed & Defs.B_JUMP and (grounded or jumps > 0 and jumps < f.jumps):
+				velocity.y = Defs.JUMP
+				jumps += 1
+				grounded = false
+	step_move(dt)
+	return pressed
+
+func pack_move() -> Array:
+	return [global_position, velocity, crouched, grounded, jet_on, jet_fuel, prev_b, light_on, jumps]
+
+func unpack_move(a: Array) -> void:
+	global_position = a[0]
+	velocity = a[1]
+	if crouched != a[2]:
+		crouched = a[2]
+		set_height(Defs.CROUCH_H if crouched else Defs.STAND_H)
+	grounded = a[3]
+	jet_on = a[4]
+	jet_fuel = a[5]
+	prev_b = a[6]
+	if a.size() > 8:   # saves from 0.2 are shorter
+		light_on = a[7]
+		jumps = a[8]
+
+func pack_status() -> Array:
+	return [hp, armor, weapon, weapons, ammo, medkit, keys, alive, respawn_t, snappedf(fire_t, 0.001)]
+
+func unpack_status(a: Array) -> void:
+	hp = a[0]
+	armor = a[1]
+	weapon = a[2]
+	weapons = a[3]
+	ammo = no_ammo()
+	ammo.merge(a[4], true)
+	medkit = a[5]
+	keys = a[6]
+	alive = a[7]
+	respawn_t = a[8]
+
+var torch: SpotLight3D = null
+func show_torch() -> void:
+	## Other players' flashlights.
+	if light_on and torch == null:
+		torch = Models.torch(self, false)
+	if torch:
+		torch.visible = light_on and alive
+		torch.position = Vector3(0, height - 0.3, 0)
+		torch.rotation = Vector3(pitch, yaw, 0)
