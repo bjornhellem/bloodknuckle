@@ -33,7 +33,10 @@ json good
 "$G" --headless --rehearse-update=http://127.0.0.1:27977 >"$D/good.log" 2>&1 || true
 cat "$D/good.log"; grep -q "installed 99.0.0" "$D/good.log"
 for i in $(seq 40); do [ -f "$U/updated.txt" ] && break; sleep 0.5; done
-echo "restarted as: $(cat "$U/updated.txt")"; rm -f "$U/updated.txt"
+[ -f "$U/updated.txt" ] || { echo "did not start again"; exit 1; }
+echo "restarted as: $(cat "$U/updated.txt")"
+if grep -q "\.old" "$U/updated.txt"; then echo "started the old version again"; exit 1; fi
+rm -f "$U/updated.txt"
 [ "$(id)" != "$was" ] || { echo "the program was not replaced"; exit 1; }
 ls -A "$D/home/game"
 [ -z "$(ls -A "$D/home/game" | grep -E "bloodknuckle-update|\.old$")" ] || { echo "left something behind"; exit 1; }

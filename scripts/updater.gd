@@ -11,6 +11,7 @@ var digest := ""
 var trial := ""        # a server on this very computer, for tests/update.sh
 var http: HTTPRequest = null
 var busy := false
+var place := ""         # where the new version was put
 
 func _init(p_trial := "") -> void:
 	if RegEx.create_from_string("^http://127\\.0\\.0\\.1:\\d{1,5}\\z").search(p_trial): trial = p_trial
@@ -163,6 +164,7 @@ func unpack(here: String, stage: String) -> String:
 	if DirAccess.rename_absolute(fresh, here) != OK:
 		DirAccess.rename_absolute(old, here)
 		return "Could not put the new version in place. The old one is still here."
+	place = here
 	return ""
 
 func sweep(stage: String) -> void:
@@ -181,7 +183,12 @@ static func wipe(dir: String) -> void:
 	DirAccess.remove_absolute(dir)
 
 func restart(args := PackedStringArray()) -> void:
-	OS.set_restart_on_exit(true, args)
+	# Not set_restart_on_exit: a running program that was renamed would start its old self again.
+	if OS.get_name() == "macOS":
+		var how := ["-n"]
+		if args: how.append_array(["--env", "HOME=" + OS.get_environment("HOME")])   # the rehearsal has its own home
+		OS.create_process("/usr/bin/open", how + [place, "--args"] + Array(args))
+	else: OS.create_process(place, args)
 	get_tree().quit()
 
 func rehearse() -> void:
