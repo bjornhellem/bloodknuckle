@@ -28,7 +28,7 @@ func _ready() -> void:
 		return
 	if Cfg.args.has("updated"):   # started by the rehearsal: leave a note and go
 		await get_tree().create_timer(3.0).timeout
-		Updater.tidy()
+		Updater.tidy(false)
 		var f := FileAccess.open("user://updated.txt", FileAccess.WRITE)
 		if f: f.store_string(OS.get_executable_path())
 		get_tree().quit()

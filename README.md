@@ -79,8 +79,10 @@ account's usage. Match state, player names and chat are sent to Anthropic. `--cl
 `tests/run.sh` runs everything, `tests/run.sh movement net` runs some, `tests/shots.sh` takes screenshots.
 
 ## Making a release
-GitHub Actions (`.github/workflows/build.yml`) exports every build on each push to `main`, starts each server on its own system
-and joins it with the game. To publish, set the version in `scripts/defs.gd` and `project.godot`, then push a tag such as `v0.5.0`.
+GitHub Actions (`.github/workflows/build.yml`) makes the Windows and Linux builds on each push to `main`, starts each server on its
+own system, joins it with the game and lets the game update itself. The Mac builds are made on a Mac. To publish, set the version in
+`scripts/defs.gd` and `project.godot`, push a tag such as `v0.5.0`, then run `tools/release-mac.sh publish`: it makes and tests the
+Mac builds, adds them to the draft release from GitHub and publishes it. Without `publish` it only makes and tests them.
 `export_presets.cfg` describes the builds.
 
 ## Layout

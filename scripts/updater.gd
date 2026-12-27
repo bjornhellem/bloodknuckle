@@ -42,12 +42,14 @@ static func installed() -> String:
 	var exe := OS.get_executable_path()
 	return exe.get_base_dir().get_base_dir().get_base_dir() if OS.get_name() == "macOS" else exe
 
-static func tidy() -> void:
+static func tidy(trash := true) -> void:
 	## After an update: the previous version is no longer running, so it can go.
 	if not finished_build(): return
 	var old := installed() + ".old"
 	if FileAccess.file_exists(old): DirAccess.remove_absolute(old)
-	elif old.ends_with(".app.old") and DirAccess.dir_exists_absolute(old): OS.move_to_trash(old)
+	elif old.ends_with(".app.old") and DirAccess.dir_exists_absolute(old):
+		if trash: OS.move_to_trash(old)
+		else: wipe(old)
 
 func fetch(url: String, to := "") -> Array:
 	## [ok, body]. Large files go straight to disk.
@@ -168,7 +170,7 @@ func sweep(stage: String) -> void:
 	if not stage.get_file().begins_with(".bloodknuckle-update-"): return
 	wipe(stage)
 
-func wipe(dir: String) -> void:
+static func wipe(dir: String) -> void:
 	var d := DirAccess.open(dir)
 	if d == null: return
 	d.include_hidden = true

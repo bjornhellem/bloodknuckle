@@ -1,8 +1,10 @@
 #!/bin/bash
-# Makes every finished build in dist/. Needs Godot with its export templates installed. Used by GitHub Actions.
+# Makes the finished builds in dist/. Needs Godot with its export templates installed.
+# Usage: tools/export.sh [mac|others]   (GitHub Actions makes the others, tools/release-mac.sh the Mac ones)
 set -euo pipefail
 cd "$(dirname "$0")/.."
-G=${GODOT:-godot}
+G=${GODOT:-godot}; W=${1:-all}
+case $W in all|mac|others) ;; *) echo "mac or others?"; exit 1;; esac
 V=$(sed -n 's/^const VERSION := "\(.*\)"/\1/p' scripts/defs.gd)
 grep -q "config/version=\"$V\"" project.godot || { echo "defs.gd and project.godot disagree about the version"; exit 1; }
 rm -rf dist; mkdir -p dist/work
@@ -22,12 +24,15 @@ mac() {   # preset, folder
 	(cd "dist/work/$2" && unzip -q app.zip && rm app.zip)
 }
 N=BloodKnuckle-$V; S=BloodKnuckleServer-$V
+if [ $W != mac ]; then
+	one "Game Windows" "$N-windows-x64" BloodKnuckle.exe; pack "$N-windows-x64"
+	one "Game Linux" "$N-linux-x64" BloodKnuckle; pack "$N-linux-x64"
+	one "Server Linux x64" "$S-linux-x64" BloodKnuckleServer; pack "$S-linux-x64"
+	one "Server Linux arm64" "$S-linux-arm64" BloodKnuckleServer; pack "$S-linux-arm64"
+	one "Server Windows" "$S-windows-x64" BloodKnuckleServer.exe; pack "$S-windows-x64"
+fi
+if [ $W != others ]; then
 mac "Game macOS" "$N-macos"; pack "$N-macos"
-one "Game Windows" "$N-windows-x64" BloodKnuckle.exe; pack "$N-windows-x64"
-one "Game Linux" "$N-linux-x64" BloodKnuckle; pack "$N-linux-x64"
-one "Server Linux x64" "$S-linux-x64" BloodKnuckleServer; pack "$S-linux-x64"
-one "Server Linux arm64" "$S-linux-arm64" BloodKnuckleServer; pack "$S-linux-arm64"
-one "Server Windows" "$S-windows-x64" BloodKnuckleServer.exe; pack "$S-windows-x64"
 mac "Server macOS" "$S-macos"
 cat >"dist/work/$S-macos/start-server.command" <<'X'
 #!/bin/sh
@@ -36,4 +41,5 @@ cd "$(dirname "$0")" || exit 1
 exec ./*.app/Contents/MacOS/* "$@"
 X
 chmod +x "dist/work/$S-macos/start-server.command"; pack "$S-macos"
+fi
 rm -rf dist/work; ls -l dist

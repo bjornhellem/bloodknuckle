@@ -1,6 +1,9 @@
 #!/bin/bash
 # Do the finished builds start? Usage: tests/smoke.sh <server program> [game program]
-D=$(mktemp -d)
+D=$(mktemp -d); command -v cygpath >/dev/null && D=$(cygpath -m "$D")
+# A home of its own: never the settings and saves of whoever runs this.
+export HOME="$D/user" APPDATA="$D/user/AppData"; unset XDG_DATA_HOME XDG_CONFIG_HOME XDG_CACHE_HOME
+mkdir -p "$APPDATA" "$HOME/Library/Application Support" "$HOME/.local/share"
 "$1" --port=27988 --bots=3 >"$D/server.log" 2>&1 & S=$!
 for i in $(seq 40); do grep -q "server ready" "$D/server.log" && break; sleep 0.5; done
 if [ -n "$2" ]; then

@@ -1168,6 +1168,14 @@ func test_snipe() -> void:
 	ok(w.players.size() <= World.SEATS and w.empty_roof().size() > 0, "bots make room for people: %d players" % w.players.size())
 
 func test_update() -> void:
+	var was := Cfg.player_name
+	Cfg.own.player_name = ["Mine", "Guest"]
+	Cfg.player_name = "Guest"
+	ok(Cfg.to_save("player_name") == "Mine", "a name from the command line is not saved")
+	Cfg.player_name = "Typed"
+	ok(Cfg.to_save("player_name") == "Typed", "a name typed in the menu is saved")
+	Cfg.own.clear()
+	Cfg.player_name = was
 	## Which answers from GitHub are believed. tests/update.sh installs a real build.
 	ok(Updater.parse("v0.5.0") == "0.5.0" and Updater.parse("12.0.3") == "12.0.3", "reads version numbers")
 	for bad in ["", "latest", "v1.2", "v1.2.3/../..", "v1.2.3\n", "v1.2.3 -x", "1.2.3.4"]: ok(Updater.parse(bad) == "", "refuses " + bad.c_escape())

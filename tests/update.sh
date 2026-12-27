@@ -4,6 +4,9 @@
 set -e
 D=$(mktemp -d); [ "$2" = windows-x64 ] && D=$(cygpath -m "$D")
 PY=$(command -v python3 || command -v python)
+# A home of its own: never the settings and saves of whoever runs this.
+export HOME="$D/user" APPDATA="$D/user/AppData"; unset XDG_DATA_HOME XDG_CONFIG_HOME XDG_CACHE_HOME
+mkdir -p "$APPDATA" "$HOME/Library/Application Support" "$HOME/.local/share"
 N=BloodKnuckle-99.0.0-$2
 mkdir "$D/web" "$D/home"
 cp -R "$1" "$D/web/$N"; cp -R "$1" "$D/home/game"
@@ -33,5 +36,5 @@ for i in $(seq 40); do [ -f "$U/updated.txt" ] && break; sleep 0.5; done
 echo "restarted as: $(cat "$U/updated.txt")"; rm -f "$U/updated.txt"
 [ "$(id)" != "$was" ] || { echo "the program was not replaced"; exit 1; }
 ls -A "$D/home/game"
-[ -z "$(ls -A "$D/home/game" | grep bloodknuckle-update)" ] || { echo "left its workshop behind"; exit 1; }
+[ -z "$(ls -A "$D/home/game" | grep -E "bloodknuckle-update|\.old$")" ] || { echo "left something behind"; exit 1; }
 echo "UPDATE TEST PASSED"

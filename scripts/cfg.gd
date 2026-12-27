@@ -21,6 +21,7 @@ var chaos_every := 75      # seconds of peace between two of them, on average
 var sniper := false        # snipers only, on their own map
 var dice := false          # my own fighter is rolled
 var dice_all := false      # house rule: everybody rolls
+var own := {}        # saved values that the command line covers for this run only: key -> [saved, given]
 var args := {}       # command line: --key=value after "--"
 const SAVED := ["player_name", "sens", "fov", "fighter", "volume", "music", "quality", "steady", "fullscreen", "bots", "bot_skill", "claude", "frag_limit", "arena", "rotate", "chaos", "chaos_every", "sniper", "dice", "dice_all"]
 
@@ -39,6 +40,7 @@ func _enter_tree() -> void:
 			var v = c.get_value("cfg", k, get(k))
 			if typeof(v) == typeof(get(k)):
 				set(k, v)
+	var saved := [player_name, fighter]
 	if args.has("fighter"):
 		fighter = int(args.fighter)
 	fighter = clampi(fighter, 0, Defs.FIGHTERS.size() - 1)
@@ -46,16 +48,21 @@ func _enter_tree() -> void:
 	if args.has("name"):
 		player_name = args.name
 	player_name = Defs.clean(player_name, 16)
+	if args.has("name"): own.player_name = [saved[0], player_name]
+	if args.has("fighter"): own.fighter = [saved[1], fighter]
 
 func rule(key: String) -> bool:
 	## A yes/no house rule; the command line wins: --chaos --chaos=off
 	var v: String = str(args.get(key, "1" if get(key) else "0"))
 	return not v in ["0", "off", "no", "false"]
 
+func to_save(k: String):
+	return own[k][0] if own.has(k) and get(k) == own[k][1] else get(k)
+
 func save() -> void:
 	if args.has("test"):
 		return
 	var c := ConfigFile.new()
 	for k in SAVED:
-		c.set_value("cfg", k, get(k))
+		c.set_value("cfg", k, to_save(k))
 	c.save(PATH)
