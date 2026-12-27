@@ -93,6 +93,7 @@ jobs:
               codesign --verify --deep --strict BloodKnuckle-*/*.app BloodKnuckleServer-*/*.app ;;
           esac
           ../tests/smoke.sh "$PWD/$s" ${g:+"$PWD/$g"}
+          [ -z "$g" ] || ../tests/update.sh "$PWD/${g%%/*}" "$NAME"
   publish:
     if: startsWith(github.ref, 'refs/tags/v')
     needs: try

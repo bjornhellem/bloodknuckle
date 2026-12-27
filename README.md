@@ -22,6 +22,9 @@ Finished builds are under [Releases](https://github.com/bjornhellem/bloodknuckle
 - **Windows**: unpack and run `BloodKnuckle.exe`. SmartScreen may warn: *More info > Run anyway*. Allow it through the firewall to host.
 - **Linux** (x86-64, Vulkan): unpack and run `./BloodKnuckle`.
 
+**UPDATE THE GAME** in the main menu fetches the newest release from GitHub, checks it, installs it and restarts. Saved games and
+settings stay. A dedicated server is updated by downloading it again.
+
 ## Play
 From the source: install Godot 4.8 and double-click `play.command`, or run `./play.command`.
 
@@ -85,6 +88,7 @@ and joins it with the game. To publish, set the version in `scripts/defs.gd` and
 - `scripts/player.gd` movement shared by server and clients; `scripts/bot_brain.gd`, `scripts/claude_coach.gd` opponents
 - `scripts/defs.gd` weapons, monsters, items, speeds; `levels/` maps as code
 - `scripts/decor.gd` scenery with its own shape: breakfast things, rooftop furniture
+- `scripts/updater.gd` installs new releases; `tests/update.sh` rehearses it with a finished build
 - `scripts/chaos.gd` random events in deathmatch; `scripts/story.gd` the plot
 - `scripts/rig.gd` skeletons and animation; `scripts/models.gd` scenery and materials
 - `tools/` generates all textures, sounds and models (nothing is third-party): `tools/bake.sh [models|textures|sounds] [names]`

@@ -1167,6 +1167,27 @@ func test_snipe() -> void:
 	for i in 5: w.admit(50 + i, "Late%d" % i, 0)
 	ok(w.players.size() <= World.SEATS and w.empty_roof().size() > 0, "bots make room for people: %d players" % w.players.size())
 
+func test_update() -> void:
+	## Which answers from GitHub are believed. tests/update.sh installs a real build.
+	ok(Updater.parse("v0.5.0") == "0.5.0" and Updater.parse("12.0.3") == "12.0.3", "reads version numbers")
+	for bad in ["", "latest", "v1.2", "v1.2.3/../..", "v1.2.3\n", "v1.2.3 -x", "1.2.3.4"]: ok(Updater.parse(bad) == "", "refuses " + bad.c_escape())
+	ok(Updater.newer("0.10.0", "0.9.9") and Updater.newer("1.0.0", "0.99.0") and not Updater.newer("0.5.0", "0.5.0") and not Updater.newer("0.4.9", "0.5.0"), "knows newer from older")
+	for bad in ["http://evil.example", "http://127.0.0.1:1@evil.example", "http://127.0.0.1:80/x"]:
+		var e := Updater.new(bad)
+		ok(e.trial == "", "tests can only point at this computer: " + bad)
+		e.free()
+	var u := Updater.new("http://127.0.0.1:27977")
+	ok(u.trial != "", "tests can point at this computer")
+	var asset := {name=Updater.file_for("99.0.0"), size=1000.0, digest="sha256:" + "ab".repeat(32)}
+	ok(u.read({tag_name="v99.0.0", assets=[asset]}) == "" and u.latest == "99.0.0", "accepts a proper release")
+	u.latest = ""
+	for q in [{digest=""}, {digest="sha256:zz"}, {digest=null}, {size=0.0}, {size="9"}, {size=9e12}, {name="other.zip"}]:
+		ok(u.read({tag_name="v99.0.0", assets=[asset.merged(q, true)]}) != "" and u.latest == "", "refuses %s" % [q])
+	ok(u.read({tag_name="v" + Defs.VERSION, assets=[asset]}) == "You have the latest version.", "same version")
+	ok(u.read({}) != "" and u.read({tag_name="v99.0.0", assets="x"}) != "", "survives nonsense")
+	ok(await u.install() != "", "never installs over the source")
+	u.free()
+
 func test_claude() -> void:
 	## The strategist against a stand-in for the claude command. No tokens used.
 	Cfg.bots = 3

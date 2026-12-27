@@ -4,7 +4,7 @@ cd "$(dirname "$0")/.." || exit 1
 G=${GODOT:-godot}
 OUT=$(mktemp -d)
 [ -d .godot ] || $G --headless --path . --import >/dev/null 2>&1
-SIM=(maps movement combat doors save playthrough playthrough2 playthrough3 playthrough4 playthrough5 playthrough6 playthrough7 campaign fighters guns dark water score chaos dice arena arena2 arena3 arena4 arena5 arena6 edges snipe claude)
+SIM=(maps movement combat doors save playthrough playthrough2 playthrough3 playthrough4 playthrough5 playthrough6 playthrough7 campaign fighters guns dark water score chaos dice arena arena2 arena3 arena4 arena5 arena6 edges snipe update claude)
 [ $# -gt 0 ] && SIM=("$@")
 pids=()
 for t in "${SIM[@]}"; do

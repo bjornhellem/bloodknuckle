@@ -14,6 +14,8 @@ var busy := false
 var hero := ""
 var stage: SubViewportContainer = null   # turning 3D model on the fighter screen
 var model: Node3D = null
+var neon: Label = null
+var updater: Updater = null
 
 func _ready() -> void:
 	process_mode = PROCESS_MODE_ALWAYS
@@ -64,6 +66,22 @@ void fragment(){
 	box.custom_minimum_size = Vector2(560, 0)
 	box.add_theme_constant_override("separation", 10)
 	add_child(box)
+	neon = Label.new()
+	neon.text = "Valve Sucks!"
+	neon.add_theme_font_size_override("font_size", 92)
+	neon.add_theme_color_override("font_color", Color(0.75, 1, 0.7))
+	neon.add_theme_color_override("font_outline_color", Color(0.1, 1, 0.15))
+	neon.add_theme_constant_override("outline_size", 10)
+	neon.add_theme_color_override("font_shadow_color", Color(0.05, 1, 0.1, 0.16))
+	neon.add_theme_constant_override("shadow_offset_x", 0)
+	neon.add_theme_constant_override("shadow_offset_y", 0)
+	neon.add_theme_constant_override("shadow_outline_size", 46)
+	neon.rotation_degrees = -7
+	neon.mouse_filter = MOUSE_FILTER_IGNORE
+	add_child(neon)
+	neon.set_anchors_and_offsets_preset(PRESET_CENTER_RIGHT)
+	neon.offset_left = -720
+	neon.offset_top = -40
 	note = Label.new()
 	note.add_theme_font_size_override("font_size", 20)
 	note.add_theme_color_override("font_color", Color(1, 0.8, 0.5))
@@ -78,6 +96,7 @@ func clear(t: String) -> void:
 	title.add_theme_font_size_override("font_size", 120)
 	note.text = ""
 	busy = false
+	neon.visible = false
 	if stage:
 		stage.queue_free()
 		stage = null
@@ -167,8 +186,47 @@ func main() -> void:
 	button("LOAD GAME", saves.bind(false))
 	button("PLAY LAN", lan)
 	button("OPTIONS", options)
+	button("UPDATE THE GAME", update)
 	button("QUIT", func(): pick.emit("quit", null))
 	note.text = "v%s" % Defs.VERSION
+	neon.visible = true
+
+func update() -> void:
+	## Looks for a newer release and installs it when asked to.
+	if updater == null:
+		updater = Updater.new()
+		add_child(updater)
+		updater.progress.connect(func(t): say(t))
+	clear("UPDATE")
+	text("You have version %s." % Defs.VERSION)
+	button("BACK", main)
+	var here := box.get_child(0)
+	say("Asking GitHub...")
+	var why := await updater.check()
+	if not is_instance_valid(here) or here.get_parent() != box: return   # left the page meanwhile
+	say(why)
+	if why: return
+	if not Updater.finished_build():
+		say("Version %s is out. This is the source version: get it with git pull." % updater.latest)
+		return
+	clear("UPDATE")
+	text("Version %s is out. You have %s.\nThe download is %d MB. The game restarts when it is done.\nEverybody in a LAN game needs the same version." % [updater.latest, Defs.VERSION, updater.size / 1000000])
+	button("DOWNLOAD AND INSTALL", get_update).grab_focus()
+	button("NOT NOW", main)
+
+func get_update() -> void:
+	clear("UPDATE")
+	text("Please leave the game open.")
+	say("Starting the download")
+	var why := await updater.install()
+	if why == "":
+		say("Done. Restarting...")
+		updater.restart()
+		return
+	clear("UPDATE")
+	text(why)
+	button("TRY AGAIN", update)
+	button("BACK", main)
 
 func fighters(then: Callable, dice := false) -> void:
 	clear("WHO'S ASKING?")

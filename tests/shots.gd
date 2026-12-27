@@ -25,6 +25,8 @@ func start(m) -> void:
 	if main.world == null:
 		await get_tree().create_timer(1.5).timeout
 		await snap(dir + "/menu.png")
+		await main.menu.update()
+		await snap(dir + "/menu_update.png")
 		main.menu.fighters(main.menu.difficulty)
 		for i in 4:
 			main.menu.box.get_child(i).grab_focus()

@@ -21,6 +21,18 @@ func _ready() -> void:
 		t.main = self
 		add_child(t)
 		return
+	if Cfg.args.has("rehearse-update"):
+		var u := Updater.new(Cfg.args["rehearse-update"])
+		add_child(u)
+		u.rehearse()
+		return
+	if Cfg.args.has("updated"):   # started by the rehearsal: leave a note and go
+		await get_tree().create_timer(3.0).timeout
+		Updater.tidy()
+		var f := FileAccess.open("user://updated.txt", FileAccess.WRITE)
+		if f: f.store_string(OS.get_executable_path())
+		get_tree().quit()
+		return
 	if Cfg.args.has("server"):
 		start_server()
 		return
@@ -28,6 +40,7 @@ func _ready() -> void:
 		add_child(load("res://tests/gallery.gd").new())
 		return
 	build_ui()
+	get_tree().create_timer(4.0).timeout.connect(Updater.tidy)
 	if Cfg.args.has("level"):
 		new_game(int(Cfg.args.get("skill", 1)), Cfg.args.level)
 	elif Cfg.args.has("connect"):
