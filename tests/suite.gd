@@ -89,13 +89,13 @@ func flood(l: LevelData, keys: Array, boom: bool, gates := [], from = null, jet 
 	return seen
 
 func test_maps() -> void:
-	for id in Defs.CAMPAIGN + Defs.ARENAS.keys():
+	for id in Defs.CAMPAIGN + Defs.ARENAS.keys() + Defs.SNIPER.keys():
 		var l := LevelData.load_level(id)
 		var nav := LevelBuild.nav(l)
 		for t in l.things:
-			if t.type in ["sign", "exit", "windows", "painting"]: continue
+			if t.type in ["sign", "exit", "windows", "painting", "prop", "sun"]: continue
 			var s := l.sec_at(t.pos)
-			ok(not s.is_empty(), "%s: %s %s is inside a wall at %s" % [id, t.type, t.get("kind", ""), t.pos])
+			ok(not s.is_empty() and not s.gone, "%s: %s %s is inside a wall at %s" % [id, t.type, t.get("kind", ""), t.pos])
 			if t.type == "pickup": ok(Defs.PICKUPS.has(t.kind), "unknown pickup " + t.kind)
 			if t.type == "monster":
 				var c := l.cell_of(t.pos)
@@ -126,7 +126,7 @@ func test_maps() -> void:
 		var hop := flood(a, [], true, [], null, true)   # on foot, jumping, or with the jetpack
 		for s in a.spawns:
 			var c := a.sec_at(s[0])
-			ok(not c.is_empty() and c.hurt == 0 and c.water < c.f, "%s: bad spawn at %s" % [id, s[0] / 2])
+			ok(not c.is_empty() and not c.gone and c.hurt == 0 and c.water < c.f, "%s: bad spawn at %s" % [id, s[0] / 2])
 			for t in a.things:
 				if t.type == "pickup" and not a.water_at(t.pos + Vector3.UP * 0.5):
 					ok(arrives(nav, s[0], t.pos) or t.pos.y > 1 and hop.has(a.cell_of(t.pos)), "%s: no route %s -> %s at %s" % [id, s[0] / 2, t.kind, t.pos / 2])
@@ -735,7 +735,7 @@ func test_dice() -> void:
 	main.view.script_input = func(): return cmd.duplicate()
 	await ticks(30)
 	ok(w.players.values().all(func(q): return q.alive), "everybody spawned")
-	for i in 4: main.change_map("")
+	for i in Defs.ARENAS.size() - 1: main.change_map("")
 	ok(main.world.level_id == "scrapyard", "and round again")
 
 func test_dark() -> void:
@@ -996,7 +996,7 @@ func brawl(map: String) -> void:
 				worst = maxi(worst, idle[q.pid])
 			last[q.pid] = q.global_position
 			if idle.get(q.pid, 0) == 90: print("  idle %s cell %s hp %d foe %s goal %s path %s" % [q.pname, q.global_position / 2, q.hp, q.brain.foe.pname + str(q.brain.foe.global_position / 2) if q.brain.foe else "-", q.brain.goal / 2, q.brain.path.slice(0, 2)])
-			if q.global_position.y < -10: ok(false, q.pname + " fell out of the map")
+			if q.global_position.y < w.level.abyss - 25 and w.over_t <= 0: ok(false, q.pname + " fell out of the map")
 	var frags := 0
 	for q in w.players.values(): frags += q.deaths
 	print("  %s: ended by %s; chaos %s" % [map, how, events])
@@ -1006,6 +1006,166 @@ func brawl(map: String) -> void:
 	ok(frags + rounds * 15 > 12, "bots fight each other")
 	ok(worst < 60 * 6, "no bot gets stuck")
 	for q in w.players.values(): ok(moved.get(q.pid, 0) > 200, "%s moves around (%.0f m)" % [q.pname, moved.get(q.pid, 0)])
+
+func test_arena6() -> void:
+	await brawl("breakfast")
+
+func test_edges() -> void:
+	## The breakfast table: falling, being pushed, toast, wind and milk.
+	await arena("breakfast")
+	var deaths := []
+	w.happened.connect(func(type, a): if type == "die": deaths.append(a))
+	await put(w.level.at(13, 25), 90)
+	cmd[2] = -1.0
+	for i in 60 * 6:
+		await ticks(1)
+		if not p.alive: break
+	cmd[2] = 0.0
+	ok(not p.alive and deaths[-1][2] == "fall" and p.frags == -1, "walking off the table costs a point")
+	w.respawn(p)
+	var foe := w.add_player(7, "Pusher")
+	w.respawn(foe)
+	await put(w.level.at(13, 25), 0)
+	p.shield_t = 0
+	foe.shield_t = 0
+	w.damage(p, 5, foe, Vector3(-14, 5, 0), "kick")
+	for i in 60 * 6:
+		await ticks(1)
+		if not p.alive: break
+	ok(not p.alive and deaths[-1][2] == "edge" and foe.frags == 1, "whoever pushed gets the point (%s)" % [deaths[-1]])
+	w.drop_player(7)
+	w.respawn(p)
+	await ticks(100)
+	for q in w.level.pads:
+		await put(q[0] + Vector3(4, 0, 0), 0)
+		p.global_position = q[0] + Vector3.UP * 0.1
+		var top := 0.0
+		for i in 90:
+			await ticks(1)
+			top = maxf(top, p.global_position.y)
+		ok(top > q[2] * q[2] / 40 - 0.6 and top < q[2] * q[2] / 40 + 0.6, "toast throws you %.1f m up" % top)
+	ok(20.5 * 20.5 / 40 > 8.8, "high enough for the toaster")
+	await put(w.level.at(29.5, 8.5), 0)
+	var x := p.global_position.x
+	await ticks(30)
+	ok(p.global_position.x < x - 0.8, "the fan blows you sideways on the knife, %.1f m" % (p.global_position.x - x))
+	var glide := []
+	for at in [w.level.at(34, 27), w.level.at(15, 15)]:
+		await put(at, 180)
+		p.velocity = Vector3(0, 0, -7)
+		var z := p.global_position.z
+		await ticks(40)
+		glide.append(z - p.global_position.z)
+	ok(glide[0] > glide[1] * 2.5, "milk is slippery: %.1f m against %.1f m" % glide)
+	for i in 30:
+		w.chaos.last = ""
+		w.chaos.on = true
+		w.chaos.wait = 0
+		await ticks(2)
+		ok(w.chaos.kind in w.level.weather, "indoor chaos only: " + w.chaos.kind)
+		w.chaos.stop()
+	w.chaos.on = false
+
+func test_snipe() -> void:
+	## Snipers only: the rules of the map, then bots at work.
+	var l := LevelData.load_level("rooftops")
+	var nav := LevelBuild.nav(l)
+	var roofs := l.areas.values()
+	var gap := INF
+	var cells := []
+	for r in roofs:
+		var own := []
+		for id in nav.get_point_ids():
+			if nav.get_point_position(id).distance_to(r) < 17: own.append(nav.get_point_position(id))
+		cells.append(own)
+	for i in roofs.size():
+		ok(cells[i].size() > 12, "roof %d has room to move: %d cells" % [i, cells[i].size()])
+		for j in i:
+			ok(not arrives(nav, roofs[i], roofs[j]), "no way on foot from roof %d to %d" % [i, j])
+	for x in l.w:
+		for z in l.d:
+			if l.sec(x, z).gone: continue
+			var me: String = l.sec(x, z).name.split("_")[0]
+			for i in range(-9, 10):
+				for j in range(-9, 10):
+					var o := l.sec(x + i, z + j)
+					if not o.is_empty() and not o.gone and o.name.split("_")[0] != me: gap = minf(gap, Vector2(maxi(0, absi(i) - 1), maxi(0, absi(j) - 1)).length() * 2)
+	ok(gap >= 14, "roofs are at least %.0f m apart; the longest jump is 7" % minf(gap, 99))
+	await arena("rooftops")
+	ok(p.f.id == "sniper" and p.weapons == [Defs.W.RIFLE] and p.weapon == Defs.W.RIFLE, "everybody is a sharpshooter with a rifle")
+	w.choose(p.pid, 1)
+	w.respawn(p)
+	ok(p.f.id == "sniper", "and nobody can choose otherwise")
+	var see := []
+	for i in roofs.size():
+		var n := 0
+		for j in roofs.size():
+			if i == j: continue
+			var hit := false
+			for a in cells[i]:
+				for b in cells[j]:
+					if not hit and w.sees(a + Vector3.UP * 1.6, b + Vector3.UP * 1.6): hit = true
+			n += int(hit)
+		see.append(n)
+	ok(see.min() >= 5, "every roof has targets: %s" % [see])
+	var foe := w.add_player(7, "Target")
+	w.respawn(foe)
+	ok(foe.global_position.distance_to(p.global_position) > 17, "two players never share a roof")
+	for shot in [["body", 0.9, true], ["head", 1.72, false]]:   # an aimed shot across the gap
+		var a := l.at(66.0, 42.0)
+		var found := false
+		for u in cells[0]:
+			for v in cells[1]:
+				if not found and w.sees(u + Vector3.UP * 1.62, v + Vector3.UP * 0.9) and w.sees(u + Vector3.UP * 1.62, v + Vector3.UP * 1.72):
+					found = true
+					p.global_position = u + Vector3.UP * 0.05
+					foe.global_position = v + Vector3.UP * 0.05
+		ok(found, "a clear line between two roofs")
+		foe.trail.clear()
+		foe.hp = foe.f.hp
+		foe.shield_t = 0
+		p.fire_t = 0
+		await ticks(20)
+		var to: Vector3 = foe.global_position + Vector3.UP * shot[1] - p.eye()
+		cmd[3] = atan2(-to.x, -to.z)
+		cmd[4] = atan2(to.y, Vector2(to.x, to.z).length())
+		cmd[5] = Defs.B_ZOOM
+		await ticks(20)
+		cmd[5] = Defs.B_ZOOM | Defs.B_FIRE
+		await ticks(3)
+		cmd[5] = 0
+		ok(foe.alive == shot[2] and foe.hp < foe.f.hp, "%s shot at %.0f m leaves %d health" % [shot[0], to.length(), foe.hp])
+	w.respawn(foe)
+	var zip: Thing = null
+	for t in w.things:
+		if t and t.type == "zip" and (zip == null or t.global_position.distance_to(p.global_position) < zip.global_position.distance_to(p.global_position)): zip = t
+	var was := p.global_position
+	zip.use(p)
+	ok(p.global_position.distance_to(was) > 17 and p.global_position.distance_to(foe.global_position) > 17, "the zip line leads to an empty roof")
+	# Eight bots and a crowd
+	Cfg.args["bots"] = "7"
+	Cfg.args["skill"] = "3"
+	main.fill_arena()
+	w.chaos.on = true
+	w.chaos.wait = 20
+	w.frag_limit = 99
+	var how := {}
+	w.happened.connect(func(type, a): if type == "die": how[a[2]] = how.get(a[2], 0) + 1)
+	var near := INF
+	for i in 60 * 120:
+		await ticks(1)
+		if i % 15: continue
+		var all: Array = w.players.values().filter(func(q): return q.alive)
+		for q in all:
+			for o in all:
+				if q != o: near = minf(near, q.global_position.distance_to(o.global_position))
+	print("  how they went: %s; closest two players ever: %.1f m; scores %s" % [how, near, w.players.values().map(func(q): return q.frags)])
+	ok(near > 14, "nobody ever gets close")
+	ok(how.get("rifle", 0) + how.get("head", 0) >= 10, "snipers find each other")
+	ok(how.get("fall", 0) <= 3, "bots stay on their roofs")
+	ok(not how.has("kick") and not how.has("punch"), "no fist fights")
+	for i in 5: w.admit(50 + i, "Late%d" % i, 0)
+	ok(w.players.size() <= World.SEATS and w.empty_roof().size() > 0, "bots make room for people: %d players" % w.players.size())
 
 func test_claude() -> void:
 	## The strategist against a stand-in for the claude command. No tokens used.
@@ -1141,6 +1301,77 @@ func test_moveclient() -> void:
 	ok(walked.size() == 3 and walked.values().all(func(m): return m > 2), "can move in each of them")
 	ok(moon > 150, "feels the low gravity")
 	ok(big < 25, "prediction still agrees with the server")
+
+func test_edgehost() -> void:
+	## Hosts the breakfast table, then the sniper roofs, for test_edgeclient.
+	Net.host()
+	Cfg.bots = 2
+	main.make_world("breakfast", "arena", 1, true)
+	main.world.dedicated = true
+	main.world.my_pid = 0
+	main.fill_arena()
+	main.world.chaos.on = false
+	for i in 60 * 15:
+		await ticks(1)
+		if main.world.human_count() == 2: break
+	ok(main.world.human_count() == 2, "both arrived")
+	var pad: Array = main.world.level.pads.map(func(q): return q[0])
+	for spots in [[pad[0], pad[1]], [Vector3(60, 0, 17), Vector3(60, 0, 71)], [Vector3(68, 0, 55), Vector3(72, 0, 57)], [pad[2], pad[3]]]:   # toast, fans, milk, toast
+		for q in main.world.players.values():
+			if q.brain: continue
+			if not q.alive: main.world.respawn(q)
+			q.global_position = spots.pop_back() + Vector3.UP * 0.1
+			q.velocity = Vector3.ZERO
+			q.shield_t = 99
+		await ticks(60 * 2)
+	main.change_map("rooftops")
+	await ticks(60 * 4)
+	var people: Array = main.world.players.values().filter(func(q): return q.brain == null)
+	ok(people.size() == 2 and people.all(func(q): return q.cls == Defs.SHARP and q.weapon == Defs.W.RIFLE), "both are snipers now")
+	ok(people.any(func(q): return q.fire_seen > 0), "and their rifles work")
+	await ticks(60 * 5)
+
+func test_edgeclient() -> void:
+	Net.join("127.0.0.1")
+	for i in 60 * 10:
+		await ticks(1)
+		if main.world: break
+	if main.world == null:
+		ok(false, "connects")
+		return
+	w = main.world
+	main.view.script_input = func(): return cmd.duplicate()
+	var top := 0.0
+	var big := []
+	var maps := {}
+	var up_there := 0
+	var got := []
+	for i in 60 * 40:
+		await ticks(1)
+		if main.world == null or up_there > 60 * 6: break
+		if main.world != w:
+			w = main.world
+			main.view.script_input = func(): return cmd.duplicate()
+		p = w.players[w.my_pid]
+		maps[w.level_id] = 1
+		if i % 30 == 0:
+			cmd[1] = randf_range(-0.6, 0.6)
+			cmd[2] = randf_range(-0.6, 0.6)
+		cmd[6] = p.weapon
+		if w.level.snipe:
+			cmd[1] = 0.0
+			cmd[2] = 0.0
+			cmd[5] = Defs.B_ZOOM | (Defs.B_FIRE if i % 90 < 10 else 0)
+			up_there += 1
+			if p.alive and p.zoomed: got = [p.cls, p.weapon]
+		else: top = maxf(top, p.global_position.y)
+		big += w.errors.filter(func(e): return e > 0.3 and e < 3)   # more than that is the host moving us
+		w.errors.clear()
+	print("  highest %.1f m, %d visible corrections, maps %s, fighter and weapon %s" % [top, big.size(), maps.keys(), got])
+	ok(maps.size() == 2, "sees both maps")
+	ok(top > 6, "toast works for guests")
+	ok(big.size() < 25, "pads, wind and milk are predicted correctly")
+	ok(got == [Defs.SHARP, Defs.W.RIFLE], "a sniper with a working scope")
 
 func test_discover() -> void:
 	var g := await Net.find_games(3.0)

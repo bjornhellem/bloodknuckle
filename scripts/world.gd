@@ -72,7 +72,7 @@ func start(p_level: String, p_mode: String, p_skill: int, p_server: bool) -> voi
 		add_child(n)
 		n.setup(self, t)
 		things.append(n)
-		if t.type in ["door", "pickup", "secret", "trigger", "barrel", "fountain", "slot"]:
+		if t.type in ["door", "pickup", "secret", "trigger", "barrel", "fountain", "slot", "zip"]:
 			active.append(n)
 		if t.type == "secret":
 			stats.secrets_total += 1
@@ -150,6 +150,11 @@ func admit(pid: int, pname: String, cls := 0) -> void:
 	Net.welcome.rpc_id(pid, info_for(pid))
 	respawn(p)
 	emit("join", [pid, pname, p.get_meta("col"), p.cls])
+	if level.snipe and players.size() > SEATS:   # one roof each, and one to spare
+		for q in players.values():
+			if q.brain and not (coach and coach.bot == q):
+				emit("leave", [q.pid])
+				break
 	emit("msg", [pname + " joined the brawl"])
 	print("[server] %s joined (%d players)" % [pname, human_count()])
 
@@ -182,8 +187,18 @@ func drop_player(pid: int) -> void:
 		emit("msg", [players[pid].pname + " chickened out"])
 		emit("leave", [pid])
 
+const SEATS := 9
+func empty_roof(besides = null) -> Array:
+	## Sniper maps: a place on a roof with nobody on it.
+	var ok := level.spawns.filter(func(s): return players.values().all(func(q): return q == besides or not q.alive or q.global_position.distance_to(s[0]) > 17))
+	if besides: ok = ok.filter(func(s): return besides.global_position.distance_to(s[0]) > 17)
+	return ok.pick_random() if ok else []
+
 func pick_spawn() -> Array:
 	## Farthest-from-danger spawn point, with a bit of luck mixed in.
+	if level.snipe:
+		var roof := empty_roof()
+		if roof: return roof
 	var best: Array = level.spawns[0]
 	var score := -INF
 	for s in level.spawns:
@@ -203,6 +218,9 @@ func respawn(p: Player) -> void:
 		var roll := dice or p.choice < 0
 		var to := p.choice
 		if roll: to = range(Defs.FIGHTERS.size()).filter(func(i): return i != p.cls).pick_random()
+		if level.snipe:
+			roll = false
+			to = Defs.SHARP
 		if roll or to != p.cls: emit("fighter", [p.pid, to, roll])
 	p.reset_kit()
 	p.crouched = false
@@ -300,7 +318,7 @@ func receive_cmds(pid: int, list: Array) -> void:
 		if ok and c[0] > newest and p.queue.size() < 12:
 			c[1] = clampf(c[1], -1, 1)
 			c[2] = clampf(c[2], -1, 1)
-			c[6] = clampi(c[6], 0, Defs.SLOTS - 1)
+			c[6] = clampi(c[6], 0, Defs.WEAPONS.size() - 1)
 			p.queue.append(c)
 
 func run_cmd(p: Player, c: Array, dt: float) -> void:
@@ -317,8 +335,10 @@ func run_cmd(p: Player, c: Array, dt: float) -> void:
 	p.view_t = clampf(c[7], time - 0.4, time)
 	p.want_weapon = c[6]
 	var pressed := p.simulate(c, dt)
-	if p.global_position.y < -40:
-		damage(p, 999, null, Vector3.ZERO, "fall")
+	if p.global_position.y < level.abyss and over_t <= 0:
+		p.shield_t = 0
+		var by = p.hit_by if is_instance_valid(p.hit_by) and time - p.hit_at < 5 else null
+		kill_player(p, by, "edge" if by else ("quake" if chaos and chaos.live() and chaos.kind == "quake" else "fall"))
 		return
 	var ground := level.sec_at(p.global_position)
 	if not ground.is_empty() and ground.hurt > 0 and p.global_position.y < ground.f + 0.3 and tick % 20 == 0:
@@ -393,6 +413,7 @@ func shoot(p: Player, wi: int) -> void:
 	var melee := wi == Defs.W.BOOT or wi == Defs.W.FIST
 	var how := "kick" if wi == Defs.W.BOOT else ("punch" if melee else "gun")
 	var spread: float = w.spread * p.f.spread * (p.f.zoom_spread if p.zoomed else 1.0)
+	if wi == Defs.W.RIFLE and p.zoomed: spread = 0.0
 	var dmg: int = int(w.dmg * (p.f.melee if melee else 1.0))
 	var ends := []
 	if wi == Defs.W.RAIL: ends = rail(p, from, dir, w)
@@ -410,6 +431,7 @@ func shoot(p: Player, wi: int) -> void:
 		if h.kind == 2:
 			var top: float = h.actor.global_position.y + h.actor.height
 			var head: bool = not melee and not (h.actor is Monster and h.actor.d.has("fly")) and h.pos.y > top - h.actor.height * 0.2
+			if head and wi == Defs.W.RIFLE: dmg = 250
 			damage(h.actor, dmg, p, d * (8.0 if wi == 0 else (3.0 if melee else 1.6)), "head" if head else how)
 		elif h.kind == 3:
 			h.thing.hurt(dmg, p, how)
@@ -549,6 +571,9 @@ func damage(a, amount: int, by, push: Vector3, kind: String) -> void:
 	p.armor -= soak
 	p.hp -= amount - soak
 	p.last_hurt = time
+	if by is Player and by != p:
+		p.hit_by = by
+		p.hit_at = time
 	emit("hurt", [p.pid, amount, by.global_position if by and by != p else p.global_position])
 	if by is Player and by != p:
 		emit("hitmark", [by.pid], false)
@@ -579,6 +604,7 @@ func kill_player(p: Player, by, kind: String) -> void:
 	elif (by is Player or by == null) and not kind in Defs.WEATHER:
 		p.frags -= 1 if mode == "arena" else 0
 	kind = method(by, kind)
+	p.hit_by = null
 	emit("die", [p.pid, k, kind, n, run])
 	for q in projectiles.values():
 		if q.owner_pid == p.pid and q.kind == "pipe":
@@ -595,7 +621,7 @@ func kill_player(p: Player, by, kind: String) -> void:
 func method(by, kind: String) -> String:
 	## "gun" says little: name the weapon that did it.
 	if kind != "gun" or not by is Player: return kind
-	return {Defs.W.PISTOL: "pistol", Defs.W.SHOTGUN: "shotgun", Defs.W.CHAIN: "chain"}.get(by.weapon, "pistol")
+	return {Defs.W.PISTOL: "pistol", Defs.W.SHOTGUN: "shotgun", Defs.W.CHAIN: "chain", Defs.W.RIFLE: "rifle"}.get(by.weapon, "pistol")
 
 func combo(by: Player) -> int:
 	## How many in quick succession, this one included.

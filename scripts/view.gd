@@ -50,7 +50,7 @@ func setup(w, p: Player) -> void:
 	cam.fov = Cfg.fov
 	cam.keep_aspect = Camera3D.KEEP_HEIGHT
 	cam.near = 0.04
-	cam.far = 250
+	cam.far = 420
 	add_child(cam)
 	cam.fov = rad_to_deg(2 * atan(tan(deg_to_rad(Cfg.fov) / 2) * 9.0 / 16.0))  # setting is horizontal at 16:9
 	base_fov = cam.fov
@@ -113,7 +113,7 @@ func _unhandled_input(e: InputEvent) -> void:
 	if not active:
 		return
 	if e is InputEventMouseMotion and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
-		var s: float = Cfg.sens * 0.008 * lerpf(1.0, 0.3, zoom)
+		var s: float = Cfg.sens * 0.008 * lerpf(1.0, 0.3 * 3.4 / power(), zoom)
 		yaw = wrapf(yaw - e.relative.x * s, -PI, PI)
 		pitch = clampf(pitch - e.relative.y * s, -1.54, 1.54)
 	elif e is InputEventMouseButton and e.pressed:
@@ -136,7 +136,11 @@ func _unhandled_input(e: InputEvent) -> void:
 				if n >= 0 and n < Defs.SLOTS and n in me.weapons:
 					want = n
 
+func power() -> float:   # of the scope
+	return 7.5 if me.weapon == Defs.W.RIFLE else 3.4
+
 func cycle(d: int) -> void:
+	if world.level.snipe: return
 	var n := Defs.SLOTS
 	for i in n:
 		want = posmod(want + d, n)
@@ -187,12 +191,12 @@ func fired(wi: int) -> void:
 	if wi == Defs.W.FIST:
 		fist_t = 0.26
 		return
-	kick = [0, 0.5, 1.3, 0.35, 1.5, 0.8, 0.6, 0.12, 1.0, 1.9][wi]
+	kick = [0, 0.5, 1.3, 0.35, 1.5, 0.8, 0.6, 0.12, 1.0, 1.9, 0.0, 1.7][wi]
 	since_shot = 0.0
 	if wi in [1, 3]: world.fx.casing(cam.global_transform * Vector3(0.17, -0.13, -0.5), cam.global_transform.basis.x * 2.2 + Vector3.UP * 1.8 + me.velocity)
-	if wi in [1, 2, 3, 4, 8, 9]:
+	if wi in [1, 2, 3, 4, 8, 9, 11]:
 		flash_t = 0.05
-		shake_t = maxf(shake_t, {1: 0.03, 2: 0.22, 3: 0.05, 4: 0.3, 8: 0.15, 9: 0.35}[wi])
+		shake_t = maxf(shake_t, {1: 0.03, 2: 0.22, 3: 0.05, 4: 0.3, 8: 0.15, 9: 0.35, 11: 0.3}[wi])
 
 func on_event(type: String, a: Array) -> void:
 	match type:
@@ -208,7 +212,7 @@ func on_event(type: String, a: Array) -> void:
 						break
 		"spawn":
 			if a[0] == me.pid:
-				want = 1
+				want = Defs.W.RIFLE if world.level.snipe else 1
 				dead_t = 0
 				offset = Vector3.ZERO
 		"hurt":
@@ -365,7 +369,7 @@ func _process(dt: float) -> void:
 	hud.queue_redraw()
 
 ## Where the supporting hand sits on each weapon; weapons not listed are held one-handed.
-const LEFT := {2: Vector3(0, 0.045, -0.36), 3: Vector3(0, 0.035, -0.13), 4: Vector3(0.0, 0.0, -0.215), 7: Vector3(0, -0.03, -0.2), 8: Vector3(0, 0.035, -0.27), 9: Vector3(0, 0.03, -0.32)}
+const LEFT := {2: Vector3(0, 0.045, -0.36), 3: Vector3(0, 0.035, -0.13), 4: Vector3(0.0, 0.0, -0.215), 7: Vector3(0, -0.03, -0.2), 8: Vector3(0, 0.035, -0.27), 9: Vector3(0, 0.03, -0.32), 11: Vector3(0, 0.02, -0.3)}
 
 func own_layer(n: Node) -> void:
 	for c in n.get_children(): own_layer(c)
@@ -375,7 +379,7 @@ func look_around(dt: float) -> void:
 	## Scope zoom, flashlight, and eyes in rooms without light.
 	var z := 1.0 if me.zoomed and me.alive else 0.0
 	zoom = move_toward(zoom, z, dt * 7)
-	cam.fov = lerpf(base_fov, base_fov / 3.4, smoothstep(0.0, 1.0, zoom))
+	cam.fov = lerpf(base_fov, base_fov / power(), smoothstep(0.0, 1.0, zoom))
 	torch.visible = me.light_on and me.alive
 	var s: Dictionary = world.level.sec_at(cam.global_position)
 	var black: bool = world.black or not s.is_empty() and s.dark and not world.powered or world.black
@@ -387,7 +391,7 @@ func look_around(dt: float) -> void:
 	dark = move_toward(dark, 1.0 if black else 0.0, dt * 1.6)
 	if dark != was and world.env:
 		var e: Environment = world.env.environment
-		e.ambient_light_energy = lerpf(1.15, 0.012, dark)
+		e.ambient_light_energy = lerpf(world.level.ambient, 0.012, dark)
 		e.fog_light_energy = lerpf(1.0, 0.02, dark)
 		e.reflected_light_source = Environment.REFLECTION_SOURCE_DISABLED if dark > 0.5 else Environment.REFLECTION_SOURCE_SKY
 		if world.black or e.background_energy_multiplier < 1: e.background_energy_multiplier = lerpf(1.0, 0.08, dark)

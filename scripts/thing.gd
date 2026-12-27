@@ -38,6 +38,8 @@ func setup(w, t: Dictionary) -> void:
 			make_solid(Vector3(0.95, 1.95, 0.65), 0.65)
 		"car":
 			make_solid(Vector3(1.9, 1.3, 4.3))
+		"prop":
+			for q in Decor.solids(o): add_solid(q)
 	set_process(type == "light" and o.get("power", false))
 	if world.visuals:
 		model = Models.thing(o)
@@ -57,6 +59,28 @@ func make_solid(size: Vector3, back := 0.0) -> void:
 	solid.set_meta("thing", self)
 	add_child(solid)
 
+func add_solid(q: Array) -> void:
+	## One piece of scenery you can stand on or hide behind: ["box", size, centre], ["cyl", radius, height, centre], ["ball", radius, centre]
+	if solid == null:
+		solid = StaticBody3D.new()
+		solid.collision_layer = Defs.L_WORLD
+		solid.collision_mask = 0
+		add_child(solid)
+	var c := CollisionShape3D.new()
+	match q[0]:
+		"box":
+			c.shape = BoxShape3D.new()
+			c.shape.size = q[1]
+		"cyl":
+			c.shape = CylinderShape3D.new()
+			c.shape.radius = q[1]
+			c.shape.height = q[2]
+		"ball":
+			c.shape = SphereShape3D.new()
+			c.shape.radius = q[1]
+	c.position = q[-1]
+	solid.add_child(c)
+
 func center() -> Vector3:
 	return global_position + Vector3.UP * (0.6 if type in ["barrel", "crate"] else 1.2)
 
@@ -64,7 +88,7 @@ func solid_thing() -> bool:
 	return state == 1 and type in ["barrel", "crate", "crack"]
 
 func usable() -> bool:
-	return type in ["door", "fountain", "exit", "lift", "slot"] or type == "switch" and state == 1
+	return type in ["door", "fountain", "exit", "lift", "slot", "zip"] or type == "switch" and state == 1
 
 func set_state(s: int, instant: bool) -> void:
 	var changed := s != state
@@ -216,6 +240,20 @@ func use(p: Player) -> void:
 				if t and t.type == "door" and t.o.get("gate", "") == o.target:
 					world.set_thing(t.id, 1)
 			world.emit("tell", [p.pid, o.get("msg", "Something opened")])
+		"zip":
+			if cd > 0:
+				world.emit("tell", [p.pid, "The line is still swinging. Give it a moment"])
+				return
+			var roof: Array = world.empty_roof(p)
+			if roof.is_empty():
+				world.emit("tell", [p.pid, "Every other roof is taken"])
+				return
+			cd = 6.0
+			world.emit("snd", ["door", global_position])
+			p.global_position = roof[0]
+			p.velocity = Vector3.ZERO
+			p.trail.clear()
+			world.emit("warp", [p.pid, roof[0], roof[1]])
 		"lift":
 			var to: Vector3 = world.level.at(o.to[0], o.to[1]) + Vector3.UP * 0.05
 			world.emit("snd", ["door", global_position])

@@ -17,10 +17,12 @@ var frag_limit := 20
 var arena := "scrapyard"   # or "random"
 var rotate := true         # the next map after every round
 var chaos := true          # storms, blackouts and other surprises in deathmatch
+var chaos_every := 75      # seconds of peace between two of them, on average
+var sniper := false        # snipers only, on their own map
 var dice := false          # my own fighter is rolled
 var dice_all := false      # house rule: everybody rolls
 var args := {}       # command line: --key=value after "--"
-const SAVED := ["player_name", "sens", "fov", "fighter", "volume", "music", "quality", "steady", "fullscreen", "bots", "bot_skill", "claude", "frag_limit", "arena", "rotate", "chaos", "dice", "dice_all"]
+const SAVED := ["player_name", "sens", "fov", "fighter", "volume", "music", "quality", "steady", "fullscreen", "bots", "bot_skill", "claude", "frag_limit", "arena", "rotate", "chaos", "chaos_every", "sniper", "dice", "dice_all"]
 
 func _enter_tree() -> void:
 	for a in OS.get_cmdline_user_args():

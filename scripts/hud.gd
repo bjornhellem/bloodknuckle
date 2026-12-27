@@ -134,7 +134,8 @@ func _draw() -> void:
 	var w: Dictionary = Defs.WEAPONS[me.weapon]
 	plate(size.x - 376, 352, w.name)
 	txt(str(me.ammo.get(w.ammo, 0)) if w.use > 0 else "--", Vector2(size.x - 46, y), 48, Color(1, 0.85, 0.4), 2)
-	for i in Defs.SLOTS:
+	if view.world.level.snipe: txt("HOLD RIGHT MOUSE", Vector2(size.x - 352, y - 4), 20, Color(0.7, 0.7, 0.7))
+	else: for i in Defs.SLOTS:
 		var own := i in me.weapons
 		txt(str((i + 1) % 10), Vector2(size.x - 352 + i * 22, y - 4), 22, Color(1, 0.3, 0.15) if i == me.weapon else (Color(0.85, 0.85, 0.85) if own else Color(0.35, 0.35, 0.35, 0.6)))
 	var x := 372.0

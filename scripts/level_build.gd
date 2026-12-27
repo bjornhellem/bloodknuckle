@@ -22,6 +22,12 @@ static func build(l: LevelData, parent: Node3D, visuals: bool) -> void:
 			for i in 4:
 				low[i] = 1.0 if by[i].is_empty() else clampf((by[i].f - s.f) / 1.2, 0, 1)
 				high[i] = 1.0 if by[i].is_empty() else clampf((s.c - by[i].c) / 1.2, 0, 1)
+			if s.gone:   # nothing here but a long way down; the edge of the map is an invisible wall
+				for q in [[by[0], x0, z0, x0, z1, Vector3.RIGHT], [by[1], x1, z0, x1, z1, Vector3.LEFT], [by[2], x0, z0, x1, z0, Vector3.BACK], [by[3], x0, z1, x1, z1, Vector3.FORWARD]]:
+					if q[0].is_empty(): span({}, faces, "", Vector3(q[1], 0, q[2]), Vector3(q[3], 0, q[4]), l.abyss - 40, s.c, q[5], low, 0.0)
+					elif not q[0].gone: span(batches, faces, q[0].st, Vector3(q[1], 0, q[2]), Vector3(q[3], 0, q[4]), maxf(q[0].under, l.abyss - 40), q[0].f, q[5], Color(0, 0, 0, 0), maxf(q[0].under, l.abyss - 40) - 2.0)
+				continue
+			if s.under > -INF: quad(batches, faces, s.st, [Vector3(x0, s.under, z0), Vector3(x1, s.under, z0), Vector3(x1, s.under, z1), Vector3(x0, s.under, z1)], Vector3.DOWN)
 			quad(batches, faces, s.ft + ("~" if s.sky else ""), [Vector3(x0, s.f, z0), Vector3(x1, s.f, z0), Vector3(x1, s.f, z1), Vector3(x0, s.f, z1)], Vector3.UP, low)
 			var top := [Vector3(x0, s.c, z0), Vector3(x1, s.c, z0), Vector3(x1, s.c, z1), Vector3(x0, s.c, z1)]
 			quad(batches, faces, "" if s.sky else s.ct, top, Vector3.DOWN, high)
@@ -96,6 +102,7 @@ static func wall(batches: Dictionary, faces: PackedVector3Array, s: Dictionary, 
 					else: c0 += n * q[2]
 					bar(batches, t, c0, c1, [n, Vector3.UP, Vector3.DOWN])
 		return
+	if o.gone: return
 	if o.f > s.f:
 		span(batches, faces, o.st, a, b, s.f, minf(o.f, s.c), n, tone, s.f)
 	if o.c < s.c:
@@ -148,10 +155,26 @@ static func quad(batches: Dictionary, faces: PackedVector3Array, m: String, p: A
 static func nav(l: LevelData) -> AStar3D:
 	## Grid graph with one-way edges, so walkers may drop down but not climb back.
 	var g := AStar3D.new()
+	var solid := []   # [centre, turn, half size, bottom, top] of everything to walk around
+	for t in l.things:
+		if t.type == "prop":
+			for q in Decor.solids(t):
+				var half: Vector2 = Vector2(q[1].x, q[1].z) / 2 if q[0] == "box" else Vector2.ONE * q[1] * 0.9
+				var high: float = q[1].y if q[0] == "box" else (q[2] if q[0] == "cyl" else q[1])
+				var turn := deg_to_rad(t.get("yaw", 0.0))
+				var c: Vector3 = t.pos + Basis(Vector3.UP, turn) * q[-1]
+				var foot: float = c.y - (high if q[0] == "ball" else high / 2)
+				solid.append([c, turn, half + Vector2.ONE * 0.5, foot, foot + high * (2 if q[0] == "ball" else 1)])
+	var free := func(p: Vector3) -> bool:
+		for q in solid:
+			if q[4] < p.y + 0.56 or q[3] > p.y + 1.7: continue
+			var v: Vector3 = Basis(Vector3.UP, -q[1]) * (p - q[0])
+			if absf(v.x) < q[2].x and absf(v.z) < q[2].y: return false
+		return true
 	for z in l.d:
 		for x in l.w:
 			var s := l.sec(x, z)
-			if not s.is_empty() and s.c - s.f >= 1.8 and s.water - s.f < 1.0:
+			if not s.is_empty() and not s.gone and s.c - s.f >= 1.8 and free.call(Vector3(x * 2 + 1, s.f, z * 2 + 1)) and s.water - s.f < 1.0:
 				g.add_point(z * l.w + x, Vector3(x * 2 + 1, s.f, z * 2 + 1), 40.0 if s.hurt > 0 else 1.0)   # around the molten floor, not through it
 	for id in g.get_point_ids():
 		var x := id % l.w
@@ -159,6 +182,7 @@ static func nav(l: LevelData) -> AStar3D:
 		for o in [Vector2i(1, 0), Vector2i(-1, 0), Vector2i(0, 1), Vector2i(0, -1), Vector2i(1, 1), Vector2i(-1, 1), Vector2i(1, -1), Vector2i(-1, -1)]:
 			if not can_walk(l, g, x, z, x + o.x, z + o.y):
 				continue
+			if solid and not free.call((g.get_point_position(id) + g.get_point_position((z + o.y) * l.w + x + o.x)) / 2): continue
 			if o.x != 0 and o.y != 0:
 				# Diagonals only where both corner cells are level with us.
 				var a := l.sec(x + o.x, z)

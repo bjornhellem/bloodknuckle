@@ -124,6 +124,15 @@ func shot(pid: int, wi: int, from: Vector3, ends: Array) -> void:
 		var who = world.players.get(pid)
 		if who: flame(src, who.aim(), torch_n % 3 == 0)
 		return
+	if wi == Defs.W.RIFLE:   # the trail hangs in the air for a moment: now they know where you are
+		var b := Models.beam(src, ends[0][0], Color(1, 0.85, 0.6), 0.03)
+		b.material_override = b.material_override.duplicate()
+		b.material_override.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		add_child(b)
+		var t := b.create_tween().set_parallel()
+		t.tween_property(b.material_override, "albedo_color:a", 0.0, 0.8)
+		t.tween_property(b.material_override, "emission_energy_multiplier", 0.0, 0.8)
+		t.chain().tween_callback(b.queue_free)
 	if wi == Defs.W.RAIL:
 		var b := Models.beam(src, ends[0][0], Color(0.4, 0.75, 1), 0.035)
 		b.material_override = b.material_override.duplicate()
@@ -138,7 +147,7 @@ func shot(pid: int, wi: int, from: Vector3, ends: Array) -> void:
 		src = from + Vector3.DOWN * 0.25
 		flash(src, Color(1, 0.75, 0.35), 3, 6, 0.08)
 	for e in ends:
-		if not melee and wi != 9 and randf() < (0.5 if ends.size() > 3 else 0.9) and src.distance_to(e[0]) > 1.5:
+		if not melee and wi != 9 and wi != 11 and randf() < (0.5 if ends.size() > 3 else 0.9) and src.distance_to(e[0]) > 1.5:
 			var b := Models.beam(src.lerp(e[0], 0.05), e[0], Color(1, 0.8, 0.45), 0.008)
 			add_child(b)
 			get_tree().create_timer(0.045).timeout.connect(b.queue_free)

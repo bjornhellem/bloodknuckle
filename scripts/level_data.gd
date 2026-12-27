@@ -14,6 +14,17 @@ var spawns: Array = []  # [Vector3, yaw]
 var areas := {}         # name -> Vector3, used by the AI opponent
 var fog := Color(0.12, 0.1, 0.2)
 var music := "music"
+var snipe := false       # snipers only: everybody has a rifle and a roof of their own
+var abyss := -40.0       # falling past this height is the end
+var haze := 0.008        # fog density
+var ambient := 1.15
+var shade := Color(0.5, 0.55, 0.75)   # colour of the light that comes from everywhere
+var clouds := -INF       # height of a blanket of fog below
+var weather: Array = []  # chaos events that fit here; empty means all of them
+# Things that move you. They are part of the level, so client and server always agree on them.
+var pads: Array = []     # [position, radius, launch speed]
+var fans: Array = []     # [AABB, wind]
+var slick: Array = []    # [position, radius]
 var route: Array = []    # main path through the level, in order: used by the automatic playtest
 
 func setup(p_title: String, width: int, depth: int) -> void:
@@ -24,7 +35,7 @@ func setup(p_title: String, width: int, depth: int) -> void:
 	cells.fill(-1)
 
 func sector(n: String, f: float, c: float, ft: String, wt: String, ct := "", o := {}) -> void:
-	var s := {name=n, f=f, c=c, ft=ft, wt=wt, ct=ct, sky=ct == "", st=wt, water=-INF, roof=-INF, hurt=0, parapet=0.0, dark=false, over=INF, skirt=false}
+	var s := {name=n, f=f, c=c, ft=ft, wt=wt, ct=ct, sky=ct == "", st=wt, water=-INF, roof=-INF, hurt=0, parapet=0.0, dark=false, over=INF, skirt=false, gone=false, under=-INF}
 	s.merge(o, true)
 	names[n] = sectors.size()
 	sectors.append(s)
@@ -56,6 +67,7 @@ func stairs(base: String, x: int, z: int, rw: int, rd: int, dir: Vector2i, f0: f
 func thing(type: String, x: float, z: float, o := {}) -> int:
 	var t := {type=type, id=things.size(), pos=at(x, z)}
 	t.pos.y += o.get("y", 0.0)
+	if o.has("alt"): t.pos.y = o.alt   # height above zero instead of above the floor
 	t.merge(o, true)
 	things.append(t)
 	return t.id
@@ -79,6 +91,21 @@ func cell_of(p: Vector3) -> Vector2i:
 func sec_at(p: Vector3) -> Dictionary:
 	var c := cell_of(p)
 	return sec(c.x, c.y)
+
+func void_at(p: Vector3) -> bool:
+	var s := sec_at(p)
+	return s.is_empty() or s.gone
+
+func gust(p: Vector3) -> Vector3:
+	var v := Vector3.ZERO
+	for q in fans:
+		if (q[0] as AABB).has_point(p): v += q[1]
+	return v
+
+func slips(p: Vector3) -> bool:
+	for q in slick:
+		if absf(p.y - q[0].y) < 0.3 and Vector2(p.x - q[0].x, p.z - q[0].z).length() < q[1]: return true
+	return false
 
 func water_at(p: Vector3) -> bool:
 	var s := sec_at(p)
@@ -114,7 +141,7 @@ func twin_spawn(x: float, z: float, yaw_deg: float) -> void:
 
 static func load_level(id: String) -> LevelData:
 	var l: LevelData = LevelData.new()
-	if not id in Defs.CAMPAIGN + Defs.ARENAS.keys():
+	if not id in Defs.CAMPAIGN + Defs.ARENAS.keys() + Defs.SNIPER.keys():
 		id = "scrapyard"
 	load("res://levels/%s.gd" % id).build(l)
 	return l

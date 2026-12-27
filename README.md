@@ -34,10 +34,18 @@ Every computer picks **PLAY LAN**. The first becomes the server; the rest find i
 version of this folder. Ports: UDP 27960 (game) and 27961 (discovery, same network only).
 
 ### Maps and house rules
-Scrapyard Slam, Meltdown (molten steel), High Tide (a deep canal), Cold Cuts (indoor freezer) and Checkout Time (a hotel).
+Scrapyard Slam, Meltdown (molten steel), High Tide (a deep canal), Cold Cuts (indoor freezer), Checkout Time (a hotel)
+and Breakfast of Chumps: a breakfast table where you are the size of a sugar cube. Mind the edges, the fans on the bridges and
+the spilled milk. A slice of toast throws you up on the toaster. Push somebody over the edge and the point is yours.
+
+**Snipers only** is a game of its own on its own map, Room With a View: ten rooftops, one player on each, too far apart to jump.
+Everybody is Silas Quill with a scoped rifle. A headshot is final, a body shot takes two. The zip line (E) moves you to an empty roof.
+
 PLAY LAN > HOUSE RULES applies when your computer hosts:
+- **Game**: deathmatch or snipers only
 - **New map every round**, or pick one map, or a random first map
-- **Chaos**: thunderstorms, acid rain, blackouts, earthquakes and low gravity at random times, after a 3-second warning
+- **Chaos**: thunderstorms, acid rain, blackouts, earthquakes and low gravity at random times, after a 3-second warning. A slider sets how long the
+  quiet spells between them are, 75 seconds on average to begin with
 - **Everybody rolls the dice**: a random fighter every life. You can also roll just for yourself on the fighter screen
 
 Esc > CHANGE FIGHTER switches fighter from your next life, without leaving the game.
@@ -46,7 +54,7 @@ Esc > CHANGE FIGHTER switches fighter from your next life, without leaving the g
 `./server.sh --bots=4 --skill=2 --frags=25 --name="Basement"` needs only the Godot 4.8 binary (set `GODOT=/path/to/godot`
 if it is not on the PATH) and no display. Players elsewhere use JOIN BY ADDRESS. Traffic is not encrypted and there is
 no password, so prefer a VPN to opening the port to the internet. House rules: `--map=meltdown` (or `random`), `--rotate=off`,
-`--chaos=off`, `--dice_all`.
+`--chaos=off`, `--chaos_every=120` (seconds), `--dice_all`, `--sniper`.
 
 ## Playing against Claude
 Turn on **Play against Claude** in PLAY LAN, or pass `--claude` to the server. Claude picks strategy and trash talk every
@@ -60,6 +68,7 @@ account's usage. Match state, player names and chat are sent to Anthropic. `--cl
 - `scripts/world.gd` authoritative simulation, prediction, events; `scripts/net.gd` connections and discovery
 - `scripts/player.gd` movement shared by server and clients; `scripts/bot_brain.gd`, `scripts/claude_coach.gd` opponents
 - `scripts/defs.gd` weapons, monsters, items, speeds; `levels/` maps as code
+- `scripts/decor.gd` scenery with its own shape: breakfast things, rooftop furniture
 - `scripts/chaos.gd` random events in deathmatch; `scripts/story.gd` the plot
 - `scripts/rig.gd` skeletons and animation; `scripts/models.gd` scenery and materials
 - `tools/` generates all textures, sounds and models (nothing is third-party): `tools/bake.sh [models|textures|sounds] [names]`

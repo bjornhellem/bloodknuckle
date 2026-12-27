@@ -4,11 +4,11 @@ cd "$(dirname "$0")/.." || exit 1
 G=${GODOT:-godot}
 OUT=$(mktemp -d)
 [ -d .godot ] || $G --headless --path . --import >/dev/null 2>&1
-SIM=(maps movement combat doors save playthrough playthrough2 playthrough3 playthrough4 playthrough5 playthrough6 playthrough7 campaign fighters guns dark water score chaos dice arena arena2 arena3 arena4 arena5 claude)
+SIM=(maps movement combat doors save playthrough playthrough2 playthrough3 playthrough4 playthrough5 playthrough6 playthrough7 campaign fighters guns dark water score chaos dice arena arena2 arena3 arena4 arena5 arena6 edges snipe claude)
 [ $# -gt 0 ] && SIM=("$@")
 pids=()
 for t in "${SIM[@]}"; do
-	[ "$t" = net ] || [ "$t" = move ] && continue
+	[ "$t" = net ] || [ "$t" = move ] || [ "$t" = edge ] && continue
 	fast="--fixed-fps 60"; [ "$t" = claude ] && fast=""
 	$G --headless --path . $fast -- --test="$t" >"$OUT/$t.log" 2>&1 & pids+=($!)
 done
@@ -26,7 +26,13 @@ if [ $# -eq 0 ] || [[ " $* " == *" move "* ]]; then
 	sleep 1
 	for s in 1 2; do $G --headless --path . -- --test=moveclient --port=27994 --name=Mover$s --seed=$s >"$OUT/moveclient$s.log" 2>&1 & pids+=($!); done
 fi
-( sleep 75; kill "${pids[@]}" $server ) >/dev/null 2>&1 & dog=$!
+if [ $# -eq 0 ] || [[ " $* " == *" edge "* ]]; then
+	# The maps with edges, seen by two guests.
+	$G --headless --path . -- --test=edgehost --port=27996 >"$OUT/edgehost.log" 2>&1 & pids+=($!)
+	sleep 1
+	for s in 1 2; do $G --headless --path . -- --test=edgeclient --port=27996 --name=Guest$s --seed=$s >"$OUT/edgeclient$s.log" 2>&1 & pids+=($!); done
+fi
+( sleep 85; kill "${pids[@]}" $server ) >/dev/null 2>&1 & dog=$!
 wait "${pids[@]}" 2>/dev/null
 pkill -P $dog 2>/dev/null; kill $dog $server 2>/dev/null; wait 2>/dev/null
 bad=0

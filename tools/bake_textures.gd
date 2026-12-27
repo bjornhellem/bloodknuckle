@@ -1,7 +1,7 @@
 extends SceneTree
 ## Generates every surface texture. Run: godot --headless --path . -s tools/bake_textures.gd
 const N := 512
-const LIST := ["asphalt", "brick", "concrete", "metal", "wood", "ceiling", "carpet", "panel", "caution", "tile", "rust", "plate", "crate", "rock", "container", "container2", "goretile", "stone", "marble", "wallpaper", "server", "plaster", "parquet", "ice", "files"]
+const LIST := ["asphalt", "brick", "concrete", "metal", "wood", "ceiling", "carpet", "panel", "caution", "tile", "rust", "plate", "crate", "rock", "container", "container2", "goretile", "stone", "marble", "wallpaper", "server", "plaster", "parquet", "ice", "files", "gingham", "pages"]
 # cracks 0..1, streaks running down 0..1, scratches 0..1
 const WEAR := {asphalt=[0.7, 0, 0], brick=[0.25, 0.5, 0], concrete=[0.8, 0.12, 0.1], metal=[0, 0.15, 0.9], rust=[0, 0.4, 0.6], plate=[0, 0, 0.9], wood=[0, 0, 0.6], parquet=[0, 0, 0.5], tile=[0.4, 0.1, 0], goretile=[0.3, 0.5, 0], stone=[0.3, 0.1, 0], marble=[0.2, 0, 0.15], ceiling=[0.3, 0, 0], plaster=[0.7, 0.6, 0], container=[0, 0.7, 0.7], container2=[0, 0.7, 0.7], panel=[0, 0, 0.4], caution=[0, 0, 0.8], crate=[0, 0, 0.5], files=[0, 0, 0.4], ice=[0.5, 0.2, 0.2]}
 
@@ -285,6 +285,17 @@ func bake(m: String, sd: int) -> void:
 					col = col.lerp(Color(0.68, 0.78, 0.86) * (0.8 + nc * 0.25), k)
 					h = (0.25 if e < 2 else 0.5) + k * (0.15 + nc * 0.2)
 					r = lerpf(0.25, 0.75, k)
+				"gingham":   # tablecloth: woven checks
+					var weave := 0.5 + 0.5 * sin(x * PI / 2) * sin(y * PI / 2)
+					var k := (1 if x % 256 < 128 else 0) + (1 if y % 256 < 128 else 0)
+					col = [Color(0.78, 0.74, 0.66), Color(0.66, 0.3, 0.27), Color(0.55, 0.05, 0.05)][k] * (0.8 + nb * 0.2 + weave * 0.12)
+					h = 0.4 + weave * 0.25 + na * 0.15
+					r = 0.95
+				"pages":   # the edge of a closed book
+					var f := hash(Vector2i(y / 5, 3)) % 100 / 100.0
+					col = Color(0.74, 0.67, 0.5) * (0.62 + f * 0.35 + nb * 0.12)
+					h = 0.2 + f * 0.6 if y % 5 else 0.05
+					r = 0.9
 				"files":   # drawers and folders, floor to ceiling
 					var dx := x % 128
 					var dy := y % 128

@@ -3,8 +3,8 @@ class_name Defs
 
 const TITLE := "BLOODKNUCKLE"
 const HERO := "Knox Harlan"
-const VERSION := "0.4.0"
-const PROTOCOL := 4
+const VERSION := "0.5.0"
+const PROTOCOL := 5
 const TICK := 1.0 / 60.0
 
 # Movement (metres, seconds)
@@ -39,10 +39,12 @@ const B_ZOOM := 2048
 const L_WORLD := 1
 const L_ACTOR := 2
 
-enum W { BOOT, PISTOL, SHOTGUN, CHAIN, ROCKET, PIPE, MINE, FLAME, NADE, RAIL, FIST }
+enum W { BOOT, PISTOL, SHOTGUN, CHAIN, ROCKET, PIPE, MINE, FLAME, NADE, RAIL, FIST, RIFLE }
 const SLOTS := 10          # selectable weapons; the fist has its own key
 const CAMPAIGN := ["neon_gutter", "dead_weight", "blackout", "house_edge", "paper_trail", "hard_hat", "penthouse"]
-const ARENAS := {scrapyard="SCRAPYARD SLAM", meltdown="MELTDOWN", high_tide="HIGH TIDE", cold_cuts="COLD CUTS", checkout="CHECKOUT TIME"}
+const ARENAS := {scrapyard="SCRAPYARD SLAM", meltdown="MELTDOWN", high_tide="HIGH TIDE", cold_cuts="COLD CUTS", checkout="CHECKOUT TIME", breakfast="BREAKFAST OF CHUMPS"}
+const SNIPER := {rooftops="ROOM WITH A VIEW"}   # maps for the snipers-only game
+const SHARP := 2           # the fighter everybody plays there
 
 ## Playable characters. spread, melee, push: multipliers. scope: every gun can zoom.
 const FIGHTERS := [
@@ -63,6 +65,7 @@ const WEAPONS := [
 	{name="HOUSEWARMER", ammo="nades", rate=0.6, dmg=100, pellets=0, spread=0.0, range=0.0, use=1, snd="thunk", auto=true},
 	{name="LAST CALL", ammo="slugs", rate=1.25, dmg=130, pellets=0, spread=0.0, range=120.0, use=1, snd="rail", auto=true},
 	{name="KNUCKLES", ammo="", rate=0.3, dmg=17, pellets=1, spread=0.0, range=2.1, use=0, snd="punch", auto=false},
+	{name="LONG LEASE", ammo="", rate=1.4, dmg=60, pellets=1, spread=0.05, range=400.0, use=0, snd="rifle", auto=true},   # snipers only; a headshot always does it
 ]
 const AMMO_MAX := {pistol=200, shells=50, chain=300, rockets=40, pipes=20, mines=10, fuel=200, nades=24, slugs=20}
 
@@ -132,14 +135,14 @@ const GREETS := {
 	pistol=["PUNCTURED", "SMALL GUN, BIG DAY"], shotgun=["DING DONG", "DOOR SLAMMED"], chain=["STITCHED UP", "HEMMED IN"],
 	kick=["GET THE BOOT", "SHOE SIZE: LETHAL"], punch=["BLOODY KNUCKLES", "LIGHTS OUT", "FACE, MEET FIST"],
 	rocket=["SPECIAL DELIVERY", "SIGNED FOR"], pipe=["CANNED", "BOOM. RECYCLED"], mine=["PARTY'S OVER", "WATCH YOUR STEP"],
-	nade=["HOUSEWARMED", "CATCH!"], fire=["WELL DONE", "CRISPY"], rail=["LAST CALL", "STRAIGHT THROUGH"], barrel=["BARREL OF LAUGHS", "OVER A BARREL"],
+	nade=["HOUSEWARMED", "CATCH!"], fire=["WELL DONE", "CRISPY"], rail=["LAST CALL", "STRAIGHT THROUGH"], rifle=["LEASE TERMINATED", "LONG DISTANCE CALL"], edge=["MIND THE GAP", "GRAVITY DID THE REST", "SHOWN THE DOOR"], barrel=["BARREL OF LAUGHS", "OVER A BARREL"],
 }
 const MULTI := {2: "DOUBLE EVICTION", 3: "TRIPLE EVICTION", 4: "WHOLE FLOOR CLEARED", 5: "CONDEMNED THE BUILDING"}
 const STREAKS := {5: "ON A ROLL", 8: "UNTOUCHABLE", 12: "OWNS THE PLACE"}
 ## Kill feed words, and what the loser is told.
-const HOW := {head="headshot", pistol="pistol", shotgun="shotgun", chain="chaingun", kick="boot", punch="fist", rocket="rocket", pipe="tin can", mine="trip mine", nade="grenade", fire="fire", rail="railgun", barrel="barrel",
+const HOW := {head="headshot", pistol="pistol", shotgun="shotgun", chain="chaingun", kick="boot", punch="fist", rocket="rocket", pipe="tin can", mine="trip mine", nade="grenade", fire="fire", rail="railgun", barrel="barrel", rifle="rifle", edge="over the edge",
 	fall="fell a long way", lava="took a bath in molten steel", drown="forgot to breathe", acid="melted in the rain", lightning="was struck by lightning", quake="fell over"}
-const WEATHER := ["acid", "lightning"]   # deaths that cost no points
+const WEATHER := ["acid", "lightning", "quake"]   # deaths that cost no points
 
 const BOT_NAMES := ["Lugnut", "Dog Ear", "Mister Pickle", "Gravel", "Tax Season", "Big Oof", "Crowbar", "Wet Floor"]
 const COLORS := [Color(0.9, 0.25, 0.15), Color(0.15, 0.5, 1), Color(0.2, 0.85, 0.3), Color(1, 0.8, 0.1), Color(0.8, 0.3, 1), Color(0.1, 0.9, 0.9), Color(1, 0.5, 0.1), Color(0.95, 0.95, 0.95)]

@@ -16,6 +16,7 @@ var left := 0.0
 var age := 0.0
 var dir := Vector3.ZERO
 var wait := 40.0
+var every := 75.0        # average quiet time between two events
 var last := ""
 var open_air := false    # does this map have enough sky for weather?
 var shelters: Array = []
@@ -27,18 +28,22 @@ var dimmed: Array = []
 
 func setup(w) -> void:
 	world = w
-	wait = randf_range(30, 50)
+	pace(every)
 	var sky := 0
 	var all := 0
 	var l: LevelData = w.level
 	for z in l.d:
 		for x in l.w:
 			var s := l.sec(x, z)
-			if s.is_empty(): continue
+			if s.is_empty() or s.gone: continue
 			all += 1
 			if s.sky: sky += 1
 			elif w.nav.has_point(z * l.w + x): shelters.append(l.at(x, z))
 	open_air = sky > all * 0.3
+
+func pace(secs: float) -> void:
+	every = clampf(secs, 5, 600)
+	wait = every * randf_range(0.5, 0.9)
 
 func live() -> bool:
 	return kind != "" and age >= LEAD
@@ -93,8 +98,8 @@ func tick(dt: float) -> void:
 		if not world.server or not on or world.over_t > 0: return
 		wait -= dt
 		if wait <= 0:
-			wait = randf_range(35, 70)
-			start(KINDS.keys().filter(func(k): return k != last and (open_air or not KINDS[k].sky)).pick_random())
+			wait = every * randf_range(0.7, 1.3)
+			start(KINDS.keys().filter(func(k): return (k != last and (open_air or not KINDS[k].sky) if world.level.weather.is_empty() else k in world.level.weather and (k != last or world.level.weather.size() == 1))).pick_random())
 		return
 	left -= dt
 	var was := live()
@@ -166,7 +171,7 @@ func lights(yes: bool) -> void:
 		dimmed.clear()
 		return
 	for t in world.things:
-		if t == null or not t.type in ["light", "lamp", "sign", "windows"]: continue
+		if t == null or not t.type in ["light", "lamp", "sign", "windows", "prop", "sun"]: continue
 		for n in t.find_children("*", "Node3D", true, false):
 			if n is Light3D or n is Label3D:
 				n.visible = false

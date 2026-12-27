@@ -167,15 +167,17 @@ func house_rules() -> void:
 	world.dice = Cfg.rule("dice_all")
 	world.rotate = Cfg.rule("rotate")
 	world.chaos.on = Cfg.rule("chaos")
+	world.chaos.pace(float(Cfg.args.get("chaos_every", Cfg.chaos_every)))
 
 func first_map() -> String:
 	var m: String = Cfg.args.get("map", Cfg.arena)
-	return m if Defs.ARENAS.has(m) else Defs.ARENAS.keys().pick_random()
+	if Cfg.rule("sniper") and not Cfg.args.has("map"): return Defs.SNIPER.keys().pick_random()
+	return m if Defs.ARENAS.has(m) or Defs.SNIPER.has(m) else Defs.ARENAS.keys().pick_random()
 
 func change_map(id: String) -> void:
 	## Server: everybody moves on to the next arena without reconnecting.
 	if world == null or not world.server or world.mode != "arena": return
-	var all: Array = Defs.ARENAS.keys()
+	var all: Array = Defs.SNIPER.keys() if world.level.snipe else Defs.ARENAS.keys()
 	if id == "": id = all[(all.find(world.level_id) + 1) % all.size()]
 	var old := world
 	var menu_open: bool = menu != null and menu.visible
@@ -341,6 +343,7 @@ func _unhandled_input(e: InputEvent) -> void:
 			menu.in_game = true
 			menu.arena = world.mode == "arena"
 			menu.host = world.server
+			menu.snipe = world.level.snipe
 			menu.chapter = world.level_id if world.mode == "solo" and Story.CHAPTERS.has(world.level_id) else ""
 			menu.can_save = world.mode == "solo" and world.players[world.my_pid].alive
 			show_menu(not menu.visible)

@@ -14,7 +14,7 @@ func _init() -> void:
 	DirAccess.make_dir_recursive_absolute("res://assets/mdl")
 	var t := Time.get_ticks_msec()
 	var jobs := {player=player, scav=scav, brute=brute, foreman=foreman, drone=drone, welder=welder, suit=suit, landlord=landlord, mech=mech, mechleg=mechleg, mechshin=mechshin,
-		hand_r=hand_r, hand_l=hand_l, w0=w0, w1=w1, w1_slide=w1_slide, w2=w2, w2_pump=w2_pump, w3=w3, w3_spin=w3_spin, w4=w4, w5=w5, w6=w6, w7=w7, w8=w8, w9=w9, w10=w10, heavy=heavy, sniper=sniper, runner=runner, jet=jet}
+		hand_r=hand_r, hand_l=hand_l, w0=w0, w1=w1, w1_slide=w1_slide, w2=w2, w2_pump=w2_pump, w3=w3, w3_spin=w3_spin, w4=w4, w5=w5, w6=w6, w7=w7, w8=w8, w9=w9, w10=w10, w11=w11, heavy=heavy, sniper=sniper, runner=runner, jet=jet}
 	var want := OS.get_cmdline_user_args()
 	var names := jobs.keys().filter(func(n): return want.is_empty() or n in want)
 	var g := WorkerThreadPool.add_group_task(func(i):
@@ -391,6 +391,31 @@ func w9() -> K:   # LAST CALL: rail gun with glowing coils
 	k.layer("rubber", 0.007, 0.02)
 	k.slab(0, Vector3(0, 0.025, 0.24), Vector3(0.022, 0.055, 0.075), 0.018, RUBBER, Vector3(6, 0, 0))
 	k.slab(0, Vector3(0, 0.02, -0.33), Vector3(0.028, 0.02, 0.07), 0.018, RUBBER)
+	return k
+
+func w11() -> K:   # LONG LEASE: bolt-action sniper rifle
+	var k := K.new(false)
+	grip_panel(k, Color(0.2, 0.12, 0.07))
+	guard(k)
+	var green := Color(0.24, 0.28, 0.2)
+	k.plate(0, "metal", Vector3(0.045, 0.06, 0.34), Vector3(0, 0.07, -0.06), GUN, Vector3.ZERO, 0.01)
+	k.lathe(0, "metal", [[0, 0], [0.021, 0], [0.021, 0.1], [0.014, 0.16], [0.0125, 0.72], [0.024, 0.73], [0.026, 0.84], [0.02, 0.85], [0, 0.85]], Vector3(0, 0.075, -0.23), GUN.lightened(0.05), Vector3(-90, 0, 0), 20)
+	for i in 3: k.plate(0, "metal", Vector3(0.056, 0.01, 0.014), Vector3(0, 0.075, -0.985 - i * 0.03), BLACK, Vector3.ZERO, 0.002)
+	k.lathe(0, "metal", [[0, 0], [0.03, 0], [0.033, 0.006], [0.033, 0.07], [0.02, 0.1], [0.02, 0.27], [0.036, 0.32], [0.036, 0.4], [0.032, 0.405], [0, 0.4]], Vector3(0, 0.155, 0.12), BLACK, Vector3(-90, 0, 0), 24)
+	k.lathe(0, "visor", [[0, 0], [0.03, 0.002], [0, 0.005]], Vector3(0, 0.155, -0.279), Color(0.25, 0.4, 0.8), Vector3(-90, 0, 0), 24)
+	for z in [0.03, -0.14]: k.plate(0, "metal", Vector3(0.022, 0.05, 0.03), Vector3(0, 0.12, z), STEEL.darkened(0.4), Vector3.ZERO, 0.004)
+	k.rod(0, "metal", Vector3(0, 0.185, -0.05), Vector3(0, 0.2, -0.05), 0.013, GUN, 14)
+	k.rod(0, "metal", Vector3(0.02, 0.08, 0.06), Vector3(0.075, 0.05, 0.075), 0.006, STEEL, 10)
+	k.lathe(0, "metal", [[0, 0], [0.011, 0.004], [0.013, 0.013], [0.009, 0.023], [0, 0.026]], Vector3(0.07, 0.052, 0.074), BLACK, Vector3(0, 0, -118), 14)
+	k.plate(0, "metal", Vector3(0.03, 0.08, 0.075), Vector3(0, 0.0, -0.13), GUN.darkened(0.2), Vector3(-6, 0, 0), 0.006)
+	k.layer("paint2", 0.007, 0.02)
+	k.slab(0, Vector3(0, 0.04, -0.28), Vector3(0.026, 0.024, 0.17), 0.018, green)
+	k.slab(0, Vector3(0, 0.045, 0.2), Vector3(0.02, 0.035, 0.13), 0.016, green, Vector3(8, 0, 0))
+	k.slab(0, Vector3(0, 0.02, 0.33), Vector3(0.022, 0.065, 0.035), 0.016, green)
+	k.slab(0, Vector3(0, 0.1, 0.22), Vector3(0.019, 0.016, 0.07), 0.014, green)
+	for s in [-1, 1]:
+		k.rod(0, "metal", Vector3(0.018 * s, 0.03, -0.43), Vector3(0.022 * s, 0.022, -0.22), 0.006, STEEL.darkened(0.3), 8)
+		k.text(0, "LONG LEASE", Vector3(0.0236 * s, 0.073, -0.06), Vector3(0, 90 * s, 0), 0.014, Color(0.85, 0.8, 0.6))
 	return k
 
 func scav() -> K:

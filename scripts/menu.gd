@@ -9,6 +9,7 @@ var can_save := false
 var arena := false
 var chapter := ""
 var host := false
+var snipe := false
 var busy := false
 var hero := ""
 var stage: SubViewportContainer = null   # turning 3D model on the fighter screen
@@ -157,7 +158,7 @@ func main() -> void:
 		if chapter:
 			button("THE STORY SO FAR", story.bind(chapter, main, Callable(), "BACK"))
 		if arena:
-			button("CHANGE FIGHTER", fighters.bind(func(): pick.emit("choose", -1 if Cfg.dice else Cfg.fighter), true))
+			if not snipe: button("CHANGE FIGHTER", fighters.bind(func(): pick.emit("choose", -1 if Cfg.dice else Cfg.fighter), true))
 			if host: button("NEXT MAP", func(): pick.emit("nextmap", null))
 		button("OPTIONS", options)
 		button("LEAVE GAME", func(): pick.emit("leave", null))
@@ -278,9 +279,11 @@ func lan() -> void:
 func rules() -> void:
 	clear("HOUSE RULES")
 	text("These apply when this computer hosts the game.")
-	choice("MAP", "arena", Defs.ARENAS.keys() + ["random"], Defs.ARENAS.values() + ["SURPRISE ME"])
+	choice("GAME", "sniper", [false, true], ["DEATHMATCH", "SNIPERS ONLY (OWN MAP)"])
+	choice("DEATHMATCH MAP", "arena", Defs.ARENAS.keys() + ["random"], Defs.ARENAS.values() + ["SURPRISE ME"])
 	toggle("NEW MAP EVERY ROUND", "rotate")
 	toggle("CHAOS (STORMS, BLACKOUTS, ACID RAIN...)", "chaos")
+	slider("Seconds between chaos", "chaos_every", 20, 240, 5)
 	toggle("EVERYBODY ROLLS THE DICE FOR A FIGHTER", "dice_all")
 	slider("Bots", "bots", 0, 7, 1)
 	slider("Bot skill (0-3)", "bot_skill", 0, 3, 1)

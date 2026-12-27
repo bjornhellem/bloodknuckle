@@ -2,7 +2,7 @@ class_name CharRig extends Node3D
 ## A sculpted character on a skeleton, animated in code. Cosmetic only: hits use the capsule.
 const PARENT := [-1, 0, 1, 1, 3, 4, 1, 6, 7, 0, 9, 10, 0, 12, 13]
 const STYLE := {heavy="gun", sniper="gun", runner="gun", player="gun", scav="gun", suit="gun", welder="gun", brute="brawl", foreman="cannon", drone="float", landlord="mech"}
-const SUPPORT := {0: Vector3(-0.1, 0, 0), 1: Vector3(-0.02, -0.03, 0.0), 2: Vector3(0, 0.03, -0.34), 3: Vector3(-0.02, 0.02, -0.14), 4: Vector3(0, -0.02, -0.22), 5: Vector3(-0.2, -0.1, 0.1), 6: Vector3(-0.09, 0, 0), 7: Vector3(-0.02, 0.0, -0.2), 8: Vector3(-0.02, 0.0, -0.24), 9: Vector3(-0.02, 0.0, -0.3)}
+const SUPPORT := {0: Vector3(-0.1, 0, 0), 1: Vector3(-0.02, -0.03, 0.0), 2: Vector3(0, 0.03, -0.34), 3: Vector3(-0.02, 0.02, -0.14), 4: Vector3(0, -0.02, -0.22), 5: Vector3(-0.2, -0.1, 0.1), 6: Vector3(-0.09, 0, 0), 7: Vector3(-0.02, 0.0, -0.2), 8: Vector3(-0.02, 0.0, -0.24), 9: Vector3(-0.02, 0.0, -0.3), 11: Vector3(-0.02, 0.0, -0.3)}
 var kind := ""
 var style := ""
 var r: Dictionary
@@ -149,7 +149,7 @@ func animate(yaw: float, pitch: float, vel: Vector3, crouch: bool, ground: bool,
 				gun_id = wpn
 				for c in gun.get_children(): c.queue_free()
 				gun.add_child(Models.weapon({"welder": 7, "suit": 10}.get(kind, wpn)))
-			var heavy := wpn in [2, 3, 7, 8, 9] or kind == "welder"
+			var heavy := wpn in [2, 3, 7, 8, 9, 11] or kind == "welder"
 			var hold := Vector3(0.1, 0.13, -0.33) if not heavy else Vector3(0.13, 0.06, -0.25)
 			if wpn == 4: hold = Vector3(0.2, 0.2, -0.2)
 			if wpn == 1 and kind != "suit": hold = Vector3(0.05, 0.19, -0.46)

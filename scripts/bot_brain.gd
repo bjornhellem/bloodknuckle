@@ -55,12 +55,12 @@ func look_for_foe() -> void:
 		if p == me or not p.alive or p.shield_t > 0:
 			continue
 		var d := p.global_position.distance_to(me.global_position)
-		if d > (45 if not world.black or p.light_on or world.time - p.shot_at < 0.6 else 13):
+		if d > ((300 if world.level.snipe else 45) if not world.black or p.light_on or world.time - p.shot_at < 0.6 else 13):
 			continue
 		var to := (p.global_position - me.global_position).normalized()
-		if d > 5 and to.dot(Basis(Vector3.UP, yaw) * Vector3.FORWARD) < 0.1 and p != foe:
+		if not world.level.snipe and d > 5 and to.dot(Basis(Vector3.UP, yaw) * Vector3.FORWARD) < 0.1 and p != foe:
 			continue
-		if not world.sees(me.eye(), p.center()):
+		if not world.sees(me.eye(), p.center()) and not (world.level.snipe and world.sees(me.eye(), p.eye())):
 			continue
 		if p.pid == orders.get("target", 0): d *= 0.3
 		if p == foe: d *= 0.7
@@ -126,6 +126,7 @@ func think(dt: float) -> Array:
 	foe_t -= dt
 	if foe and (foe_t <= 0 or not foe.alive or not world.players.has(foe.pid)):
 		foe = null
+	if world.level.snipe: return snipe(dt)
 	goal_t -= dt
 	if goal_t <= 0 or goal.distance_to(me.global_position) < 0.6:
 		pick_goal()
@@ -175,6 +176,7 @@ func think(dt: float) -> Array:
 		if not ahead.is_empty() and not here.is_empty() and here.hurt == 0 and (ahead.hurt > 0 or ahead.water - ahead.f > 1.0) and move != way:
 			strafe = -strafe
 			move = way if fighting and randf() < 0.5 else Vector3.ZERO
+	if world.level.abyss > -40: move = mind_the_gap(move, way)
 	# --- Getting unstuck
 	stuck = stuck + dt if last.distance_to(me.global_position) < 0.02 and move.length() > 0.3 else maxf(0, stuck - dt * 2)
 	last = me.global_position
@@ -217,3 +219,80 @@ func think(dt: float) -> Array:
 	if world.tick % 2 == 0: b &= ~(Defs.B_JUMP | Defs.B_MED | Defs.B_LIGHT)   # these act on the press, so release them too
 	var l := Basis(Vector3.UP, -yaw) * move.limit_length(1)
 	return [0, l.x, l.z, yaw, pitch, b, wpn, world.time]
+
+func ground() -> Vector3:
+	## Towards the nearest place that is certainly not over the edge.
+	var n: AStar3D = world.nav
+	var to: Vector3 = n.get_point_position(n.get_closest_point(me.global_position)) - me.global_position
+	to.y = 0
+	return to.normalized()
+
+func mind_the_gap(move: Vector3, way: Vector3) -> Vector3:
+	var l: LevelData = world.level
+	var at := me.global_position
+	var flat := Vector3(me.velocity.x, 0, me.velocity.z)
+	if l.void_at(at) or l.void_at(at + flat * 0.32): return ground()
+	if move != Vector3.ZERO and l.void_at(at + move.normalized() * 1.5):
+		strafe = -strafe
+		return way if move != way and not l.void_at(at + way * 1.2) else ground() * 0.7
+	return move
+
+var settle := 0.0
+var duck := 0.0
+func snipe(dt: float) -> Array:
+	## Everybody has a roof to themselves: move between hiding places, look, breathe, shoot.
+	var b := 0
+	goal_t -= dt
+	duck -= dt
+	if world.time - me.last_hurt < 0.1 and duck < 0:
+		duck = randf_range(0.8, 2.0)
+		goal_t = 0
+	if goal_t <= 0:
+		goal_t = randf_range(3, 7)
+		var near := []
+		for id in world.nav.get_point_ids():
+			var q: Vector3 = world.nav.get_point_position(id)
+			if q.distance_to(me.global_position) < 16: near.append(q)
+		if near: goal = near.pick_random()
+		path = World.find_path(world.nav, me.global_position, goal)
+	while path.size() > 0 and Vector2(path[0].x - me.global_position.x, path[0].z - me.global_position.z).length() < 0.5: path.remove_at(0)
+	var move := Vector3.ZERO
+	if path.size() > 0:
+		move = path[0] - me.global_position
+		move.y = 0
+		move = move.normalized()
+	var visible: bool = foe != null and foe_t > 1.2
+	if visible and duck < 0:
+		if spotted == 0.0: err = Vector2(randfn(0, 1), randfn(0, 1)) * lerpf(0.022, 0.006, skill)
+		spotted += dt
+		move = Vector3.ZERO
+		b |= Defs.B_ZOOM
+		var at: Vector3 = foe.center() if world.sees(me.eye(), foe.center()) else foe.eye() + Vector3.DOWN * 0.1
+		var to: Vector3 = at - me.eye()
+		var ty := atan2(-to.x, -to.z) + err.x
+		var tp := atan2(to.y, Vector2(to.x, to.z).length()) + err.y
+		var rate := 1 - exp(-lerpf(4, 9, skill) * dt)
+		yaw = lerp_angle(yaw, ty, rate)
+		pitch = lerpf(pitch, tp, rate)
+		settle = settle + dt if absf(angle_difference(yaw, ty)) + absf(pitch - tp) < 0.012 else 0.0
+		if settle > lerpf(0.7, 0.2, skill) and me.fire_t <= 0:
+			b |= Defs.B_FIRE
+			settle = 0
+			spotted = 0
+			if randf() < 0.45:   # never twice from the same window
+				duck = randf_range(0.8, 1.8)
+				goal_t = 0
+	else:
+		if not visible: spotted = 0
+		if move.length() > 0.1: yaw = lerp_angle(yaw, atan2(-move.x, -move.z), 1 - exp(-6 * dt))
+		pitch = lerpf(pitch, 0, 0.05)
+		if duck > 0 and move == Vector3.ZERO: b |= Defs.B_CROUCH
+	stuck = stuck + dt if last.distance_to(me.global_position) < 0.02 and move.length() > 0.3 else 0.0
+	last = me.global_position
+	if stuck > 0.6:
+		stuck = 0
+		goal_t = 0
+	if me.light_on != world.black and world.tick % 2: b |= Defs.B_LIGHT
+	move = mind_the_gap(move, move)
+	var l := Basis(Vector3.UP, -yaw) * move
+	return [0, l.x, l.z, yaw, pitch, b, Defs.W.RIFLE, world.time]

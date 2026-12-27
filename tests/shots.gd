@@ -12,6 +12,8 @@ const SPOTS := {
 	high_tide=[[2, 11, -110, 3, 2], [18, 12, 60, -8, 4], [11, 7, 60, 0, 3], [36, 10, 110, -8, 8], [13, 15, -90, 8, 1]],
 	cold_cuts=[[2, 9, -40, 0, 2], [31, 2, 130, 0, 7], [12, 13, -130, 0, 3], [2, 13, -160, 0, 1]],
 	checkout=[[14, 3, -130, -8, 3], [7, 9, -150, 0, 2], [12, 12, -135, 0, 4], [2, 8, 180, 0, 1], [8, 25, 30, 0, 9]],
+	breakfast=[[13, 12, -130, 0, 3], [23, 11.6, 160, 4, 2], [28, 16, 180, -4, 2], [30, 6.3, 180, -14, 4], [42, 25.8, 0, 2, 8], [21, 28, -60, -10, 3], [47.35, 30, -60, -38, 1], [40, 14, 130, -14, 9]],
+	rooftops=[[70, 42, 90, 0, 11], [66, 59, 60, -3, 11], [51, 70, 20, -8, 11], [13, 42, -100, 0, 11], [70, 41, 70, 0, 11, "scope"], [31, 71, -20, 0, 11, "scope"]],
 	scrapyard=[[3, 3, -135, 3, 1, "fist"], [2, 2, -135, 3, 2], [17.5, 17.5, 40, -10, 4], [30, 21, 60, 0, 3]],
 }
 var main
@@ -42,7 +44,7 @@ func start(m) -> void:
 		return
 	var w: World = main.world
 	var p: Player = w.players[w.my_pid]
-	p.weapons = range(Defs.SLOTS)
+	if not w.level.snipe: p.weapons = range(Defs.SLOTS)
 	for a in p.ammo: p.ammo[a] = 40
 	var i := 0
 	if Cfg.args.has("event"):
@@ -63,7 +65,14 @@ func start(m) -> void:
 			p.become(2)
 			main.view.script_input = func(): return [0, 0.0, 0.0, main.view.yaw, main.view.pitch, Defs.B_ZOOM, s[4], w.time]
 		for q in w.monsters: q.atk = maxf(q.atk, 1.2)
-		await get_tree().create_timer(1.6).timeout
+		if s.size() > 5 and s[5] == "scope" and w.level.snipe:   # find somebody to look at
+			for t in 40:
+				var seen: Array = w.players.values().filter(func(q): return q != p and q.alive and w.sees(p.eye(), q.center()))
+				if seen:
+					var to: Vector3 = seen[0].center() - p.eye()
+					main.view.look(atan2(-to.x, -to.z), atan2(to.y, Vector2(to.x, to.z).length()))
+				await get_tree().create_timer(0.04).timeout
+		else: await get_tree().create_timer(1.6).timeout
 		var fps := Engine.get_frames_per_second()
 		if i % 3 == 1:
 			main.view.tap = Defs.B_FIRE
@@ -72,7 +81,9 @@ func start(m) -> void:
 			main.view.tap = Defs.B_PUNCH
 			await get_tree().create_timer(0.12).timeout
 		await snap("%s/%s_%d.png" % [dir, w.level_id, i])
-		print("shot %d at %.0f fps, %d draw calls" % [i, fps, RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_DRAW_CALLS_IN_FRAME)])
+		RenderingServer.viewport_set_measure_render_time(get_viewport().get_viewport_rid(), true)
+		await get_tree().create_timer(0.3).timeout
+		print("shot %d at %.0f fps, gpu %.1f ms, %d draw calls" % [i, fps, RenderingServer.viewport_get_measured_render_time_gpu(get_viewport().get_viewport_rid()), RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_DRAW_CALLS_IN_FRAME)])
 		i += 1
 	get_tree().quit()
 

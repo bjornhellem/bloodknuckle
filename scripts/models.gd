@@ -322,7 +322,7 @@ static func pose(b: Node3D, yaw: float, pitch: float, vel: Vector3, crouch: bool
 	b.scale = s
 
 # --- Weapons ---------------------------------------------------------------
-const MUZZLE := [Vector3.ZERO, Vector3(0, 0.076, -0.24), Vector3(0, 0.07, -0.68), Vector3(0, 0.08, -0.78), Vector3(0, 0.115, -0.52), Vector3(0, 0, -0.1), Vector3(0, 0, -0.1), Vector3(0, 0.05, -0.68), Vector3(0, 0.07, -0.56), Vector3(0, 0.075, -0.86), Vector3(0, 0.05, -0.5)]
+const MUZZLE := [Vector3.ZERO, Vector3(0, 0.076, -0.24), Vector3(0, 0.07, -0.68), Vector3(0, 0.08, -0.78), Vector3(0, 0.115, -0.52), Vector3(0, 0, -0.1), Vector3(0, 0, -0.1), Vector3(0, 0.05, -0.68), Vector3(0, 0.07, -0.56), Vector3(0, 0.075, -0.86), Vector3(0, 0.05, -0.5), Vector3(0, 0.075, -1.1)]
 
 static func weapon(i: int) -> Node3D:
 	## Barrel along -Z, grip at the origin. Moving parts are named so callers can animate them.
@@ -594,11 +594,24 @@ static func thing(o: Dictionary) -> Node3D:
 			box(n, Vector3(0.28, 0.2, 0.08), Vector3(0, 0.32, 0), dark)
 		"pickup":
 			pickup(n, o.kind)
+		"prop":
+			Decor.build(n, o)
+		"zip":
+			Decor.zip(n)
+		"sun":
+			var s := DirectionalLight3D.new()
+			s.rotation_degrees = o.aim
+			s.light_color = o.col
+			s.light_energy = o.e
+			s.shadow_enabled = true
+			s.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS
+			s.directional_shadow_max_distance = 130
+			n.add_child(s)
 		_:
 			n.free()
 			return null
 	merge(n)
-	if o.type in ["pickup", "light", "exit", "fountain"]:
+	if o.type in ["pickup", "light", "exit", "fountain"] or o.get("kind", "") == "kitchen":
 		for g in n.find_children("*", "GeometryInstance3D", true, false):
 			g.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	return n
@@ -690,8 +703,8 @@ void sky(){
 	sky.radiance_size = Sky.RADIANCE_SIZE_128
 	e.sky = sky
 	e.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
-	e.ambient_light_color = Color(0.5, 0.55, 0.75)
-	e.ambient_light_energy = 1.15
+	e.ambient_light_color = l.shade
+	e.ambient_light_energy = l.ambient
 	e.reflected_light_source = Environment.REFLECTION_SOURCE_SKY
 	e.tonemap_mode = Environment.TONE_MAPPER_FILMIC
 	e.tonemap_exposure = 1.7
@@ -701,7 +714,10 @@ void sky(){
 	e.glow_bloom = 0.0
 	e.fog_enabled = true
 	e.fog_light_color = l.fog
-	e.fog_density = 0.008
+	e.fog_density = l.haze
+	if l.clouds > -INF:
+		e.fog_height = l.clouds
+		e.fog_height_density = 0.09
 	e.fog_sky_affect = 0.0
 	e.adjustment_enabled = true
 	e.adjustment_contrast = 1.0

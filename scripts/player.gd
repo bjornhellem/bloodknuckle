@@ -37,6 +37,8 @@ var streak := 0
 var multi := 0
 var last_frag := -99.0
 var shot_at := -99.0
+var hit_by = null           # who touched us last, and when: they get the credit for a fall
+var hit_at := -99.0
 var shield_t := 0.0         # brief spawn protection
 var queue: Array = []
 var last_seq := 0
@@ -83,9 +85,10 @@ func reset_kit() -> void:
 	air_t = 0.0
 	streak = 0
 	multi = 0
-	weapons = [0, 1]
-	weapon = 1
-	want_weapon = 1
+	weapons = [Defs.W.RIFLE] if world.level.snipe else [0, 1]
+	weapon = weapons[-1]
+	want_weapon = weapon
+	hit_by = null
 	medkit = 0
 	jet_fuel = 0.0
 	jet_on = false
@@ -139,7 +142,8 @@ func simulate(cmd: Array, dt: float) -> int:
 		speed *= f.speed
 		var tgt := Basis(Vector3.UP, yaw) * wish * speed
 		if world.wind != Vector3.ZERO and world.level.open_sky(global_position): tgt += world.wind * (1.0 if grounded else 1.7)
-		var accel := 12.0 if grounded else (4.5 if wish.length() > 0.1 else 0.6)
+		if world.level.fans: tgt += world.level.gust(global_position)
+		var accel := (1.3 if world.level.slick and world.level.slips(global_position) else 12.0) if grounded else (4.5 if wish.length() > 0.1 else 0.6)
 		var h := Vector3(velocity.x, 0, velocity.z).lerp(tgt, 1 - exp(-accel * dt))
 		velocity.x = h.x
 		velocity.z = h.z
@@ -157,6 +161,13 @@ func simulate(cmd: Array, dt: float) -> int:
 				velocity.y = Defs.JUMP
 				jumps += 1
 				grounded = false
+			if grounded:
+				for q in world.level.pads:
+					if absf(global_position.y - q[0].y) < 0.7 and Vector2(global_position.x - q[0].x, global_position.z - q[0].z).length() < q[1]:
+						velocity.y = q[2]
+						jumps = 1
+						grounded = false
+						if world.server: world.emit("snd", ["spring", q[0]], false)
 	step_move(dt)
 	return pressed
 
