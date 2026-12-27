@@ -25,7 +25,12 @@ var args := {}       # command line: --key=value after "--"
 const SAVED := ["player_name", "sens", "fov", "fighter", "volume", "music", "quality", "steady", "fullscreen", "bots", "bot_skill", "claude", "frag_limit", "arena", "rotate", "chaos", "chaos_every", "sniper", "dice", "dice_all"]
 
 func _enter_tree() -> void:
-	for a in OS.get_cmdline_user_args():
+	var given := OS.get_cmdline_user_args()
+	if OS.has_feature("template"):   # finished builds take options without the "--" in front
+		given = OS.get_cmdline_args() + given
+	if OS.has_feature("dedicated_server"): args["server"] = "1"
+	for a in given:
+		if not a.begins_with("--"): continue
 		var kv := a.trim_prefix("--").split("=", true, 1)
 		args[kv[0]] = kv[1] if kv.size() > 1 else "1"
 	var c := ConfigFile.new()

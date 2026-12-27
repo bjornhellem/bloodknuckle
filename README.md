@@ -15,8 +15,15 @@ the power is out until you find the generator: press L for the flashlight. Under
 | Silas Quill | 85 | 100% | scope on every gun (hold right mouse), much less spread |
 | Dash Moreno | 75 | 120% | double jump |
 
+## Download
+Finished builds are under [Releases](https://github.com/bjornhellem/bloodknuckle/releases); nothing else to install.
+- **macOS** (Apple silicon and Intel): unpack, then open BloodKnuckle. The build is not notarized by Apple, so the first time
+  macOS refuses: go to System Settings > Privacy & Security and choose *Open Anyway*. Say yes when it asks about the local network.
+- **Windows**: unpack and run `BloodKnuckle.exe`. SmartScreen may warn: *More info > Run anyway*. Allow it through the firewall to host.
+- **Linux** (x86-64, Vulkan): unpack and run `./BloodKnuckle`.
+
 ## Play
-Double-click `play.command`, or run `./play.command`.
+From the source: install Godot 4.8 and double-click `play.command`, or run `./play.command`.
 
 | Key | Action | Key | Action |
 |---|---|---|---|
@@ -31,7 +38,7 @@ Double-click `play.command`, or run `./play.command`.
 
 ## LAN
 Every computer picks **PLAY LAN**. The first becomes the server; the rest find it and join. Everyone needs the same
-version of this folder. Ports: UDP 27960 (game) and 27961 (discovery, same network only).
+version. Ports: UDP 27960 (game) and 27961 (discovery, same network only).
 
 ### Maps and house rules
 Scrapyard Slam, Meltdown (molten steel), High Tide (a deep canal), Cold Cuts (indoor freezer), Checkout Time (a hotel)
@@ -51,6 +58,10 @@ PLAY LAN > HOUSE RULES applies when your computer hosts:
 Esc > CHANGE FIGHTER switches fighter from your next life, without leaving the game.
 
 ## Dedicated server
+Releases also hold `BloodKnuckleServer` for Linux (x86-64 and arm64), Windows and macOS. It needs no display and no Godot:
+`./BloodKnuckleServer --bots=4 --skill=2 --frags=25 --name="Basement"`. On Windows use `BloodKnuckleServer.console.exe` to see
+its messages, on macOS `./start-server.command`. Stop it with Ctrl+C. All options below work there too. From the source:
+
 `./server.sh --bots=4 --skill=2 --frags=25 --name="Basement"` needs only the Godot 4.8 binary (set `GODOT=/path/to/godot`
 if it is not on the PATH) and no display. Players elsewhere use JOIN BY ADDRESS. Traffic is not encrypted and there is
 no password, so prefer a VPN to opening the port to the internet. House rules: `--map=meltdown` (or `random`), `--rotate=off`,
@@ -63,6 +74,11 @@ account's usage. Match state, player names and chat are sent to Anthropic. `--cl
 
 ## Tests
 `tests/run.sh` runs everything, `tests/run.sh movement net` runs some, `tests/shots.sh` takes screenshots.
+
+## Making a release
+GitHub Actions (`.github/workflows/build.yml`) exports every build on each push to `main`, starts each server on its own system
+and joins it with the game. To publish, set the version in `scripts/defs.gd` and `project.godot`, then push a tag such as `v0.5.0`.
+`export_presets.cfg` describes the builds.
 
 ## Layout
 - `scripts/world.gd` authoritative simulation, prediction, events; `scripts/net.gd` connections and discovery
