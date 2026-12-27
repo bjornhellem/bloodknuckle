@@ -83,7 +83,7 @@ jobs:
         run: |
           cd dist
           for f in *"$NAME".tar.gz; do [ -f "$f" ] && tar xzf "$f"; done
-          for f in *"$NAME".zip; do [ -f "$f" ] && unzip -q "$f"; done
+          for f in *"$NAME".zip; do if [ ! -f "$f" ]; then continue; elif [ "$NAME" = windows-x64 ]; then 7z x -y "$f" >/dev/null; else unzip -q "$f"; fi; done
           rm -f ./*.zip ./*.tar.gz
           case $NAME in
             linux-x64) s=$(ls -d BloodKnuckleServer-*/BloodKnuckleServer); g=$(ls -d BloodKnuckle-*/BloodKnuckle) ;;
