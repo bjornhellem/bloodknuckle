@@ -51,3 +51,6 @@ account's usage. Match state, player names and chat are sent to Anthropic. `--cl
 - `scripts/defs.gd` weapons, monsters, items, speeds; `levels/` maps as code
 - `scripts/rig.gd` skeletons and animation; `scripts/models.gd` scenery and materials
 - `tools/` generates all textures, sounds and models (nothing is third-party): `tools/bake.sh [models|textures|sounds] [names]`
+
+## License
+MIT, see [LICENSE](LICENSE).
