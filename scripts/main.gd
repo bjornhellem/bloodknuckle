@@ -113,7 +113,7 @@ func attach_view(p: Player) -> void:
 	view.wants_reload.connect(func():
 		var s := SaveGame.newest()
 		if s != "": load_game.call_deferred(s))
-	Sfx.play_music("music")
+	Sfx.play_music("mix")
 	if menu:
 		show_menu(false)
 
@@ -325,6 +325,7 @@ func act(what: String, v) -> void:
 		"setting":
 			Sfx.apply()
 			if v == "fullscreen": apply_window()
+			if v == "song": Sfx.play_music("mix")   # hear it at once
 			Cfg.save()
 		"join":
 			Cfg.save()

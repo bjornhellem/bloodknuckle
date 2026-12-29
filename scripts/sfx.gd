@@ -7,6 +7,11 @@ var i3 := 0
 var i2 := 0
 var music: AudioStreamPlayer
 var off := false
+## Tracks and how often each is played through before the next one. "landlord" is for the boss.
+const MIX := {eviction=1, foreclosure=1, landlord=1, music=4}
+var track := ""       # what was asked for: "", "mix" or the name of one track
+var playing := ""
+var left := 0.0
 
 func _ready() -> void:
 	process_mode = PROCESS_MODE_ALWAYS
@@ -31,7 +36,7 @@ func apply() -> void:
 	if off:
 		return
 	AudioServer.set_bus_volume_db(0, linear_to_db(maxf(Cfg.volume, 0.0001)))
-	music.volume_db = linear_to_db(maxf(Cfg.music * 0.5, 0.0001))
+	music.volume_db = linear_to_db(maxf(Cfg.music * 0.5, 0.0001)) - (0.0 if playing == "music" else 4.0)   # the metal is mixed louder
 
 func stream(n: String) -> AudioStream:
 	if not bank.has(n):
@@ -60,11 +65,38 @@ func ui(n: String, vol := 0.0, vary := 0.05) -> void:
 	p.pitch_scale = randf_range(1 - vary, 1 + vary)
 	p.play()
 
+static func chosen(n: String) -> String:
+	## The track picked in the options goes before everything the game asks for, the boss included.
+	return Cfg.song if n != "" and MIX.has(Cfg.song) else n
+
 func play_music(n: String) -> void:
 	if off:
 		return
+	n = chosen(n)
+	if n == track: return
+	track = n
 	if n == "":
 		music.stop()
-	elif not music.playing:
-		music.stream = stream(n)
-		music.play()
+	elif n == "mix": next_track()
+	else: start(n)
+
+func start(n: String) -> void:
+	playing = n
+	music.stream = stream(n)
+	if music.stream == null: return
+	left = music.stream.get_length() * MIX.get(n, 1)
+	apply()
+	music.play()
+
+static func pick(last: String) -> String:
+	return MIX.keys().filter(func(k): return k != last).pick_random()
+
+func next_track() -> void:
+	if off: return
+	track = "mix"
+	start(pick(playing))
+
+func _process(dt: float) -> void:
+	if track != "mix": return
+	left -= dt
+	if left <= 0: next_track()

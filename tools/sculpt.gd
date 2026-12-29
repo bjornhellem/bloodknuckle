@@ -95,7 +95,7 @@ func out(mat: String) -> Dictionary:
 func vert(o: Dictionary, p: Vector3, n: Vector3, c: Color, bones: Array, wts: Array) -> int:
 	o.v.append(p)
 	o.n.append(n)
-	o.c.append(c)
+	o.c.append(c if dry or blood.is_empty() else stain(p, c))
 	o.u.append(Vector2(p.x, p.y))
 	o.w.append(Vector2(p.z, 0))
 	if skinned:
@@ -236,6 +236,54 @@ func face(bone: int, mat: String, p: Array, dir: Vector3, col: Color) -> void:
 	for j in range(1, p.size() - 1):
 		o.i.append_array([base, base + j + 1, base + j] if flip else [base, base + j, base + j + 1])
 
+func shard(bone: int, mat: String, pts: Array, pos: Vector3, rot: Vector3, col: Color, deep := 0.03, peak := Vector2.ZERO, curve := 0.0, mir := 1, rim := 0.8) -> void:
+	## Faceted armour plate facing its own -Z: the outline pts, a steel edge and flat faces rising to a peak.
+	## curve bends the sides back round the body; mir = -1 makes the left-hand one.
+	var t := xf(pos, rot)
+	var hw := 0.0
+	var hh := 0.0
+	for q: Vector2 in pts:
+		hw = maxf(hw, absf(q.x)); hh = maxf(hh, absf(q.y))
+	occ.append([2, bone, pos, Vector3(hw * 0.85, hh * 0.85, deep * 0.5), Basis.from_euler(rot * PI / 180).inverse(), 0.0, col, pos, hw + hh])
+	hard.append(func():
+		dry = true   # big flat faces smear the splashes
+		var at := func(q: Vector2, z: float) -> Vector3: return t * Vector3(q.x * mir, q.y, z + curve * q.x * q.x)
+		var n := pts.size()
+		var top: Vector3 = at.call(peak, -deep)
+		for i in n:
+			var a: Vector2 = pts[i]
+			var b: Vector2 = pts[(i + 1) % n]
+			var a2 := peak + (a - peak) * rim
+			var b2 := peak + (b - peak) * rim
+			var away := t.basis * Vector3((a.x + b.x) * mir, a.y + b.y, 0).normalized()
+			var front := -t.basis.z
+			var edge := Color(0.42, 0.41, 0.4)
+			for q in [[a, b, 0.016, 0.016, a, b, 0.0, 0.0, away], [a, b, 0.0, 0.0, a2, b2, -deep * 0.55, -deep * 0.55, front]]:
+				var p1: Vector3 = at.call(q[0], q[2]); var p2: Vector3 = at.call(q[1], q[3])
+				var p3: Vector3 = at.call(q[5], q[7]); var p4: Vector3 = at.call(q[4], q[6])
+				face(bone, "metal", [p1, p2, p3], q[8], edge)
+				face(bone, "metal", [p1, p3, p4], q[8], edge)
+			# two steps up to the peak, so the shading and the blood have something to hold on to
+			var a3 := peak + (a - peak) * rim * 0.5
+			var b3 := peak + (b - peak) * rim * 0.5
+			var za := -deep * 0.8
+			var m1: Vector3 = at.call(a2, -deep * 0.55); var m2: Vector3 = at.call(b2, -deep * 0.55)
+			var m3: Vector3 = at.call(b3, za); var m4: Vector3 = at.call(a3, za)
+			face(bone, mat, [m1, m2, m3], front, col)
+			face(bone, mat, [m1, m3, m4], front, col)
+			face(bone, mat, [m4, m3, top], front, col)
+		dry = false)
+
+var dry := false
+
+var blood: Array = []   # [centre, radius]: vertices near it are splashed with blood
+func stain(p: Vector3, c: Color) -> Color:
+	for b in blood:
+		var d: float = p.distance_to(b[0]) / b[1]
+		if d < 1.0 and noise.get_noise_3dv(p * 5.0) * 1.6 > d * 0.9 - 0.45:
+			c = Color(0.16, 0.004, 0.006, c.a)
+	return c
+
 func lathe(bone: int, mat: String, prof: Array, pos: Vector3, col: Color, rot := Vector3.ZERO, seg := 24, arc := 1.0) -> void:
 	## prof: [radius, height] pairs, bottom to top, spun around local Y.
 	var top := 0.0
@@ -253,7 +301,7 @@ func lathe(bone: int, mat: String, prof: Array, pos: Vector3, col: Color, rot :=
 			var d := b - a
 			if d.length() < 1e-6: continue
 			var nn := Vector2(d.y, -d.x).normalized()
-			var c := col.lightened(0.25) if d.length() < 0.012 else col   # short segments are edges: worn
+			var c := col.lightened(0.25) if d.length() < 0.012 and mat != "glow" else col   # short segments are edges: worn
 			if prof[j].size() > 2: c = prof[j][2]
 			var first: int = o.v.size()
 			for i in seg + 1:

@@ -148,205 +148,361 @@ func neck(k: K, r: Dictionary, col: Color, w := 1.0) -> void:
 	k.cone(K.CHEST, r.chest + Vector3(0, 0.25, 0.01), r.head + Vector3(0, 0.0, 0), 0.06 * w, 0.05 * w, col)
 	k.cone(K.HEAD, r.head + Vector3(0, -0.01, 0), r.skull + Vector3(0, -0.03, 0.015), 0.05 * w, 0.05 * w, col)
 
+# --- Menace ----------------------------------------------------------------
+const BONE := Color(0.74, 0.68, 0.54)
+const IRON := Color(0.2, 0.2, 0.215)
+const EMBER := Color(0.55, 0.012, 0.0)
+const P := Color(0.66, 0.66, 0.66)   # painted parts are tinted with the player's colour
+const PAULDRON := [Vector2(-0.095, -0.05), Vector2(-0.11, 0.03), Vector2(-0.05, 0.09), Vector2(0.05, 0.09), Vector2(0.11, 0.03), Vector2(0.095, -0.05), Vector2(0, -0.085)]
+
+static func big(p: Array, k: float) -> Array:
+	return p.map(func(q): return q * k)
+
+func pauldrons(k: K, r: Dictionary, w: float, spikes: int, col := P) -> void:
+	## Overlapping shoulder plates with spikes.
+	for s in [-1, 1]:
+		var sh := m(r.sh, s)
+		var B := side(3, s)
+		k.layer("leather", 0.012 * maxf(1, w * 0.8), 0.02)
+		k.ell(B, sh + Vector3(0.012 * s, 0.0, 0) * w, Vector3(0.082, 0.085, 0.09) * w, BLACK)
+		for i in 3:
+			k.shard(B, "paint" if i != 1 else "metal", big(PAULDRON, w * (1.0 - i * 0.12)), sh + Vector3((0.062 + i * 0.016) * s, 0.062 - i * 0.058, 0) * w, Vector3(38 - i * 21, -90 * s, 0), col.darkened(0.08 * i) if i != 1 else IRON, 0.04 * w, Vector2(0, 0.01) * w, 3.2 / w, s)
+		for i in spikes:
+			var z := (i - (spikes - 1) / 2.0) * 0.062 * w
+			var a := sh + Vector3(0.075 * s * w, 0.095 * w, z)
+			k.spike(B, "metal", a, a + Vector3(0.075 * s, 0.1, z * 0.5) * w, 0.018 * w, STEEL.lightened(0.1))
+
+func greaves(k: K, r: Dictionary, w: float, col := P) -> void:
+	## Shin plates, spiked knees and steel toes.
+	for s in [-1, 1]:
+		var kn := m(r.kn, s); var an := m(r.an, s)
+		var S := side(10, s); var F := side(11, s)
+		k.shard(S, "paint", big([Vector2(-0.058, 0.13), Vector2(0, 0.105), Vector2(0.058, 0.13), Vector2(0.066, 0.02), Vector2(0.044, -0.13), Vector2(0, -0.155), Vector2(-0.044, -0.13), Vector2(-0.066, 0.02)], w), kn.lerp(an, 0.5) + Vector3(0, -0.005, -0.052 * w), Vector3(-3, 0, 0), col, 0.036 * w, Vector2(0, 0.03) * w, 7.0 / w)
+		k.shard(S, "metal", big([Vector2(-0.055, 0.035), Vector2(0, 0.075), Vector2(0.055, 0.035), Vector2(0.05, -0.035), Vector2(0, -0.07), Vector2(-0.05, -0.035)], w), kn + Vector3(0, 0.01, -0.062 * w), Vector3(6, 0, 0), IRON.lightened(0.05), 0.03 * w, Vector2.ZERO, 6.0 / w)
+		k.spike(S, "metal", kn + Vector3(0, 0.01, -0.085 * w), kn + Vector3(0, 0.035, -0.15 * w), 0.016 * w, STEEL)
+		k.hose(S, "leather", ring(kn.lerp(an, 0.25), 0.06 * w, 0.063 * w), 0.009 * w, BLACK)
+		k.hose(S, "leather", ring(kn.lerp(an, 0.72), 0.052 * w, 0.054 * w), 0.009 * w, BLACK)
+		k.layer("leather", 0.012 * maxf(1, w * 0.8), 0.045 * w, 0.003, 14)   # a proper foot in the boot
+		k.ell(F, an + Vector3(0, -0.05, -0.1) * w, Vector3(0.066, 0.05, 0.1) * w, Color(0.1, 0.085, 0.08))
+		k.ell(F, an + Vector3(0, -0.04, 0.02) * w, Vector3(0.06, 0.055, 0.07) * w, Color(0.1, 0.085, 0.08))
+		k.slab(F, an + Vector3(0, -0.075, -0.045) * w, Vector3(0.06, 0.027, 0.146) * w, 0.026 * w, Color(0.06, 0.055, 0.055))
+		k.shard(F, "metal", big([Vector2(-0.055, -0.03), Vector2(-0.045, 0.03), Vector2(0, 0.05), Vector2(0.045, 0.03), Vector2(0.055, -0.03)], w), an + Vector3(0, -0.05, -0.165) * w, Vector3(28, 0, 0), STEEL.darkened(0.3), 0.03 * w, Vector2.ZERO, 8.0 / w)
+
+func gauntlets(k: K, r: Dictionary, w: float, col := P, knuckles := true) -> void:
+	## Forearm plates and studded knuckles, as the name of the game demands.
+	for s in [-1, 1]:
+		var el := m(r.el, s); var ha := m(r.ha, s)
+		k.shard(side(4, s), "paint", big([Vector2(-0.045, 0.09), Vector2(0, 0.13), Vector2(0.045, 0.09), Vector2(0.038, -0.075), Vector2(0, -0.1), Vector2(-0.038, -0.075)], w), el.lerp(ha, 0.52) + Vector3(0.036 * s * w, 0, 0), Vector3(-3, -90 * s, 0), col, 0.03 * w, Vector2(0, 0.02) * w, 9.0 / w, s)
+		if knuckles:
+			for i in 4:
+				var q := ha + Vector3(0.018 * s, -0.095, 0) * w + Vector3(0, 0, (-0.033 + i * 0.022) * w)
+				k.rod(side(5, s), "metal", q - Vector3(0.006 * s, 0, 0), q + Vector3(0.008 * s, -0.004, 0) * w, 0.0115 * w, STEEL.darkened(0.15), 8)
+				k.spike(side(5, s), "metal", q + Vector3(0.004 * s, 0, 0), q + Vector3(0.036 * s, -0.016, 0) * w, 0.0085 * w, STEEL.lightened(0.15))
+		k.blood.append([ha + Vector3(0, -0.07, 0) * w, 0.13 * w])
+
+func brawn(k: K, r: Dictionary, skin: Color, a: float) -> void:
+	## Bare arms with real muscles on them.
+	for s in [-1, 1]:
+		var sh := m(r.sh, s); var el := m(r.el, s); var ha := m(r.ha, s)
+		k.layer("skin", 0.0115 * maxf(1, a * 0.75), 0.022 * a, 0.003, 14)
+		k.ell(side(3, s), sh + Vector3(0.018 * s, -0.03, 0) * a, Vector3(0.068, 0.088, 0.074) * a, skin)
+		k.cone(side(3, s), sh, el, 0.046 * a, 0.038 * a, skin)
+		k.ell(side(3, s), sh.lerp(el, 0.56) + Vector3(0, 0, -0.03) * a, Vector3(0.042, 0.075, 0.038) * a, skin.lightened(0.04))
+		k.ell(side(3, s), sh.lerp(el, 0.5) + Vector3(0.012 * s, 0, 0.03) * a, Vector3(0.042, 0.09, 0.036) * a, skin)
+		k.cone(side(4, s), el, ha, 0.04 * a, 0.032 * a, skin)
+		k.ell(side(4, s), el.lerp(ha, 0.24) + Vector3(0.016 * s, 0, -0.012) * a, Vector3(0.042, 0.085, 0.042) * a, skin)
+		k.ell(side(4, s), el.lerp(ha, 0.28) + Vector3(-0.014 * s, 0, 0.012) * a, Vector3(0.034, 0.075, 0.036) * a, skin)
+
+func scowl(k: K, h: Vector3, skin: Color, s: float) -> void:
+	## On top of face(): low angry brows, cheekbones, a hard jaw and a mouth turned down.
+	var H := K.HEAD
+	k.slab(H, h + Vector3(0, -0.078, -0.035) * s, Vector3(0.056, 0.028, 0.05) * s, 0.02 * s, skin)
+	for e in [-1, 1]:
+		k.ell(H, h + Vector3(0.031 * e, 0.031, -0.086) * s, Vector3(0.034, 0.0105, 0.017) * s, skin.darkened(0.35), Vector3(0, 0, 24 * e))
+		k.ell(H, h + Vector3(0.05 * e, -0.018, -0.066) * s, Vector3(0.024, 0.011, 0.022) * s, skin.lightened(0.05), Vector3(0, 0, 22 * e))
+		k.ell(H, h + Vector3(0.018 * e, -0.063, -0.086) * s, Vector3(0.016, 0.006, 0.01) * s, skin.darkened(0.55), Vector3(0, 0, -28 * e))
+		k.ell(H, h + Vector3(0.007 * e, 0.034, -0.09) * s, Vector3(0.004, 0.016, 0.01) * s, skin.darkened(0.4))
+
+func skull(k: K, b: int, p: Vector3, size: float, dir := Vector3.FORWARD, col := BONE) -> void:
+	## A small trophy skull facing dir.
+	var t := Transform3D(Basis.looking_at(dir, Vector3.UP), p)
+	var e := t.basis.get_euler() * 180 / PI
+	k.layer("bone", maxf(0.0045, size * 0.12), size * 0.2)
+	k.ell(b, t * (Vector3(0, 0.25, 0.1) * size), Vector3(0.62, 0.62, 0.72) * size, col, e)
+	k.slab(b, t * (Vector3(0, -0.4, -0.25) * size), Vector3(0.36, 0.3, 0.3) * size, 0.1 * size, col.darkened(0.08), e)
+	for s in [-1, 1]: k.carve(t * (Vector3(0.26 * s, 0.08, -0.62) * size), Vector3(0.19, 0.17, 0.3) * size, e)
+	k.carve(t * (Vector3(0, -0.2, -0.6) * size), Vector3(0.08, 0.12, 0.16) * size, e)
+	for i in 5: k.plate(b, "bone", Vector3(0.11, 0.2, 0.06) * size, t * (Vector3((i - 2) * 0.135, -0.62, -0.54) * size), col.lightened(0.12), e, 0.01 * size)
+
+func chain(k: K, b: int, pts: Array, r := 0.011) -> void:
+	## Links along a smooth curve.
+	var path := []
+	for i in pts.size() - 1:
+		for j in 12: path.append((pts[i] as Vector3).cubic_interpolate(pts[i + 1], pts[maxi(i - 1, 0)], pts[mini(i + 2, pts.size() - 1)], j / 12.0))
+	path.append(pts[-1])
+	var last: Vector3 = path[0]
+	var n := 0
+	for q: Vector3 in path:
+		if q.distance_to(last) < r * 1.7: continue
+		var d := (q - last).normalized()
+		var up := d.cross(Vector3.FORWARD if absf(d.z) < 0.9 else Vector3.UP).normalized()
+		if n % 2: up = up.cross(d)
+		var c := (q + last) / 2
+		k.hose(b, "metal", [c + d * r * 1.25, c + up * r * 0.65, c - d * r * 1.25, c - up * r * 0.65, c + d * r * 1.25], r * 0.27, STEEL.darkened(0.1))
+		last = q
+		n += 1
+
+func rounds(k: K, a: Vector3, mid: Vector3, b: Vector3, n: int, size := 1.0) -> void:
+	## Ammunition belt across the chest.
+	k.hose(K.CHEST, "leather", [a, mid, b], 0.014 * size, Color(0.13, 0.09, 0.06))
+	for i in n:
+		var u := (i + 0.5) / n
+		var q := a.lerp(mid, u * 2) if u < 0.5 else mid.lerp(b, u * 2 - 1)
+		var d := ((mid - a) if u < 0.5 else (b - mid)).normalized().cross(Vector3.FORWARD).normalized()
+		q += Vector3(0, 0, -0.022 * size)
+		k.rod(K.CHEST, "metal", q - d * 0.03 * size, q + d * 0.016 * size, 0.0085 * size, BRASS, 8)
+		k.spike(K.CHEST, "metal", q + d * 0.016 * size, q + d * 0.042 * size, 0.0075 * size, Color(0.5, 0.25, 0.14))
+
+func rags(k: K, r: Dictionary, col: Color, w: float, long_: float, front := false) -> void:
+	## Torn strips of cloth hanging from the belt.
+	for i in 11:
+		var an := lerpf(-0.75, PI + 0.75, i / 10.0)
+		var p: Vector3 = r.hips + Vector3(cos(an) * 0.165 * w, 0.04, sin(an) * 0.13 * w)
+		var s := 1 if p.x > 0 else -1
+		var l := long_ * (0.72 + 0.28 * absf(sin(i * 2.4)))
+		var B := side(9, s) if absf(p.x) > 0.05 else K.HIPS
+		var cut := [Vector2(-0.034, 0.03) * w, Vector2(0.034, 0.03) * w, Vector2(0.036 * w, -l * 0.6), Vector2(0.012 * w, -l * 0.8), Vector2(0.004 * w, -l), Vector2(-0.016 * w, -l * 0.75), Vector2(-0.033 * w, -l * 0.86)]
+		for f in [1, -1]:   # outside and inside; leaning out, clear of the legs
+			k.shard(B, "cloth", cut, p, Vector3(-9 * f, -90 - an * 180 / PI + (0 if f > 0 else 180), 0), col.darkened(0.12 * (i % 3)), 0.006, Vector2(0, -l * 0.3), 0.0, f, 0.99)
+
 # --- Characters ------------------------------------------------------------
 func player() -> K:
+	## Knox Harlan: horned skull helmet, bare arms, plate armour.
 	var k := K.new()
 	var r: Dictionary = Rig.RIGS.player
-	var suit_c := Color(0.2, 0.21, 0.23)
-	var W := Color(0.92, 0.92, 0.92)   # painted parts are tinted with the player's colour
-	torso(k, r, suit_c)
-	limbs(k, r, suit_c, suit_c.darkened(0.15), SKIN)
-	fist(k, r, BLACK)
-	boots(k, r, Color(0.16, 0.14, 0.13), 1.0, true)
-	k.layer("cloth", 0.014, 0.03, 0.003)
-	neck(k, r, BLACK)
+	var under := Color(0.1, 0.1, 0.11)
 	var c: Vector3 = r.chest
-	# Moulded chest and back armour
-	k.layer("paint", 0.0125, 0.02)
-	for s in [-1, 1]:
-		k.slab(K.CHEST, c + Vector3(0.085 * s, 0.155, -0.098), Vector3(0.082, 0.082, 0.034), 0.03, W, Vector3(-8, -14 * s, 5 * s))
-		k.slab(K.CHEST, c + Vector3(0.088 * s, 0.13, 0.105), Vector3(0.08, 0.12, 0.028), 0.025, W, Vector3(0, 12 * s, 0))
-	k.layer("paint", 0.0125, 0.012)
-	for i in 3:
-		k.slab(K.HIPS if i else K.CHEST, c + Vector3(0, 0.03 - i * 0.072, -0.112 + i * 0.006), Vector3(0.088 - i * 0.008, 0.031, 0.025), 0.02, W.darkened(0.12))
-	for s in [-1, 1]:
-		var sh := m(r.sh, s); var el := m(r.el, s); var ha := m(r.ha, s); var kn := m(r.kn, s); var an := m(r.an, s); var th := m(r.th, s)
-		k.layer("paint", 0.012, 0.012)
-		k.ell(side(3, s), sh + Vector3(0.028 * s, 0.018, 0), Vector3(0.09, 0.085, 0.1), W, Vector3(0, 0, -18 * s))
-		k.slab(side(3, s), sh + Vector3(0.062 * s, -0.075, 0), Vector3(0.024, 0.05, 0.068), 0.02, W.darkened(0.1), Vector3(0, 0, 6 * s))
-		k.layer("paint", 0.011, 0.012)
-		k.slab(side(4, s), el.lerp(ha, 0.5) + Vector3(0.026 * s, 0, -0.006), Vector3(0.028, 0.085, 0.045), 0.022, W, Vector3(0, 0, 3 * s))
-		k.layer("paint", 0.012, 0.012)
-		k.slab(side(9, s), th.lerp(kn, 0.5) + Vector3(0.028 * s, 0.01, -0.052), Vector3(0.056, 0.1, 0.03), 0.026, W, Vector3(4, -18 * s, 0))
-		k.ell(side(10, s), kn + Vector3(0, 0.0, -0.04), Vector3(0.056, 0.062, 0.04), W.darkened(0.1))
-		k.slab(side(10, s), kn.lerp(an, 0.48) + Vector3(0, 0, -0.042), Vector3(0.046, 0.115, 0.03), 0.026, W, Vector3(-4, 0, 0))
-		k.bolt(side(3, s), sh + Vector3(0.118 * s, 0.02, 0), Vector3(s, 0, 0), 0.012)
-		for i in 2: k.bolt(side(9, s), th.lerp(kn, 0.32 + i * 0.32) + Vector3(0.045 * s, 0, -0.088), Vector3(0.3 * s, 0, -1).normalized(), 0.007)
-	# Helmet with visor, jaw guard, ear units
 	var h: Vector3 = r.skull
-	k.layer("paint", 0.0095, 0.02)
-	k.ell(K.HEAD, h + Vector3(0, 0.035, 0.012), Vector3(0.118, 0.125, 0.135), W)
-	k.ell(K.HEAD, h + Vector3(0, 0.12, 0.02), Vector3(0.026, 0.05, 0.12), W.darkened(0.2))
-	k.slab(K.HEAD, h + Vector3(0, -0.07, -0.07), Vector3(0.06, 0.034, 0.05), 0.025, W.darkened(0.15), Vector3(-14, 0, 0))
-	k.carve(h + Vector3(0, 0.015, -0.115), Vector3(0.094, 0.042, 0.075))
-	k.layer("visor", 0.009, 0.01)
-	k.ell(K.HEAD, h + Vector3(0, 0.014, -0.03), Vector3(0.1, 0.052, 0.098), Color(1, 1, 1))
-	for s in [-1, 1]:
-		k.lathe(K.HEAD, "metal", [[0, 0], [0.036, 0], [0.036, 0.018], [0.026, 0.026], [0.012, 0.026], [0.01, 0.02], [0, 0.02]], h + Vector3(0.108 * s, 0.0, 0.01), STEEL.darkened(0.3), Vector3(0, 0, -90 * s), 18)
-		k.hose(K.HEAD, "rubber", [h + Vector3(0.075 * s, -0.07, -0.08), h + Vector3(0.12 * s, -0.09, -0.02), h + Vector3(0.09 * s, -0.09, 0.09)], 0.011, RUBBER, true)
-		for i in 3: k.plate(K.HEAD, "rubber", Vector3(0.012, 0.03, 0.006), h + Vector3((0.014 + i * 0.016) * s, -0.072, -0.121 + i * 0.004), BLACK)
-	# Belt, pouches, radio, straps
 	var hi: Vector3 = r.hips
-	k.hose(K.HIPS, "leather", ring(hi + Vector3(0, 0.055, -0.002), 0.166, 0.128), 0.022, Color(0.2, 0.15, 0.1))
-	k.plate(K.HIPS, "metal", Vector3(0.062, 0.045, 0.016), hi + Vector3(0, 0.055, -0.15), BRASS)
+	torso(k, r, under, 1.1, 1.05)
+	limbs(k, r, under, under.lightened(0.04), SKIN, 0.8, 1.08)
+	brawn(k, r, SKIN.darkened(0.12), 1.2)
+	fist(k, r, BLACK, 1.15)
+	boots(k, r, Color(0.1, 0.085, 0.08), 1.1)
+	k.layer("cloth", 0.014, 0.03, 0.003)
+	neck(k, r, BLACK, 1.25)
+	pauldrons(k, r, 1.16, 3)
+	greaves(k, r, 1.08)
+	gauntlets(k, r, 1.15)
 	for s in [-1, 1]:
-		pouch(k, K.HIPS, hi + Vector3(0.1 * s, 0.03, -0.128), Vector3(0.062, 0.075, 0.034), Color(0.24, 0.2, 0.14), Vector3(0, -32 * s, 0))
-		pouch(k, K.HIPS, hi + Vector3(0.172 * s, 0.02, 0.01), Vector3(0.07, 0.09, 0.036), Color(0.24, 0.2, 0.14), Vector3(0, -90 * s, 0))
-		k.hose(K.CHEST, "leather", [c + Vector3(0.1 * s, -0.02, -0.12), c + Vector3(0.12 * s, 0.12, -0.137), c + Vector3(0.1 * s, 0.275, -0.05), c + Vector3(0.1 * s, 0.26, 0.09)], 0.012, Color(0.18, 0.14, 0.1))
-	k.plate(K.CHEST, "rubber", Vector3(0.04, 0.075, 0.026), c + Vector3(-0.11, 0.2, -0.143), BLACK, Vector3(-8, 10, 0))
-	k.rod(K.CHEST, "rubber", c + Vector3(-0.122, 0.235, -0.14), c + Vector3(-0.125, 0.35, -0.12), 0.004, BLACK, 6)
+		k.shard(K.CHEST, "paint", [Vector2(0.004, 0.085), Vector2(0.09, 0.105), Vector2(0.155, 0.05), Vector2(0.135, -0.05), Vector2(0.055, -0.095), Vector2(0.004, -0.07)], c + Vector3(0, 0.165, -0.132), Vector3(9, 0, 0), P, 0.042, Vector2(0.075, 0.012), 3.0, s)
+		k.shard(K.CHEST, "paint", [Vector2(0.005, 0.15), Vector2(0.12, 0.13), Vector2(0.15, 0.0), Vector2(0.08, -0.16), Vector2(0.005, -0.19)], c + Vector3(0, 0.12, 0.13), Vector3(0, 180, 0), P.darkened(0.1), 0.035, Vector2(0.07, 0.03), 2.5, -s)
+		k.shard(side(9, s), "paint", [Vector2(-0.06, 0.1), Vector2(0.05, 0.12), Vector2(0.07, 0.0), Vector2(0.035, -0.12), Vector2(-0.045, -0.09)], m(r.th, s).lerp(m(r.kn, s), 0.48) + Vector3(0.03 * s, 0, -0.088), Vector3(4, -24 * s, 0), P.darkened(0.12), 0.032, Vector2(0.005, 0.02), 6.0, s)
+		for y in [0.2, 0.1]: k.bolt(K.CHEST, c + Vector3(0.125 * s, y, -0.128), Vector3(0.3 * s, 0, -1).normalized(), 0.009)
+	for i in 3:   # belly plates
+		k.shard(K.HIPS if i else K.CHEST, "metal", big([Vector2(-0.09, 0.03), Vector2(0, 0.042), Vector2(0.09, 0.03), Vector2(0.075, -0.026), Vector2(0, -0.046), Vector2(-0.075, -0.026)], 1.0 - i * 0.1), c + Vector3(0, 0.035 - i * 0.066, -0.122 + i * 0.004), Vector3.ZERO, IRON, 0.022, Vector2.ZERO, 5.0)
+	rounds(k, c + Vector3(-0.15, 0.26, -0.11), c + Vector3(-0.01, 0.11, -0.19), c + Vector3(0.14, -0.05, -0.115), 11)
+	# Helmet: iron dome, brow like an axe, burning eyes, a jaw full of teeth, horns
+	k.layer("metal", 0.0085, 0.016)
+	k.ell(K.HEAD, h + Vector3(0, 0.03, 0.012), Vector3(0.1, 0.112, 0.122), IRON)
+	k.slab(K.HEAD, h + Vector3(0, -0.055, -0.03), Vector3(0.068, 0.05, 0.07), 0.022, IRON)
+	for s in [-1, 1]: k.carve(h + Vector3(0.042 * s, 0.006, -0.118), Vector3(0.034, 0.02, 0.045), Vector3(0, 0, 18 * s))
+	for s in [-1, 1]:
+		k.lathe(K.HEAD, "glow", dome(0.02), h + Vector3(0.042 * s, 0.006, -0.07), EMBER, Vector3(-90, 0, 0), 12)
+		k.shard(K.HEAD, "paint", [Vector2(0.0, 0.03), Vector2(0.03, 0.125), Vector2(0.09, 0.08), Vector2(0.115, 0.03), Vector2(0.05, 0.004), Vector2(0.0, -0.03)], h + Vector3(0, 0.03, -0.122), Vector3(14, 0, 0), P, 0.02, Vector2(0.048, 0.045), 6.5, s)
+		k.shard(K.HEAD, "bone", [Vector2(0.062, 0.03), Vector2(0.095, 0.05), Vector2(0.09, -0.04), Vector2(0.045, -0.075), Vector2(0.02, -0.07), Vector2(0.03, -0.02)], h + Vector3(0, -0.035, -0.112), Vector3(-6, 0, 0), BONE, 0.016, Vector2(0.06, -0.01), 6.0, s)
+		var a := h + Vector3(0.085 * s, 0.07, -0.005)
+		k.lathe(K.HEAD, "metal", [[0.036, -0.01], [0.038, 0.01], [0.03, 0.02]], a, STEEL.darkened(0.2), Vector3(0, 0, -62 * s), 14)
+		k.rod(K.HEAD, "bone", a, a + Vector3(0.055, 0.03, -0.01) * Vector3(s, 1, 1), 0.026, Color(0.3, 0.25, 0.19), 12)
+		k.spike(K.HEAD, "bone", a + Vector3(0.048 * s, 0.022, -0.008), a + Vector3(0.082 * s, 0.15, -0.075), 0.026, Color(0.5, 0.43, 0.32))
+		for i in 4:   # teeth
+			var x: float = (0.0085 + i * 0.0165) * s
+			var z := -0.112 + i * i * 0.0025
+			k.spike(K.HEAD, "bone", h + Vector3(x, -0.03, z), h + Vector3(x, -0.066, z - 0.004), 0.0088, BONE.lightened(0.15))
+			k.spike(K.HEAD, "bone", h + Vector3(x + 0.004 * s, -0.098, z + 0.006), h + Vector3(x + 0.004 * s, -0.058, z - 0.002), 0.0088, BONE)
+	# Belt, trophies, torn cloth
+	k.hose(K.HIPS, "leather", ring(hi + Vector3(0, 0.055, -0.002), 0.178, 0.135), 0.024, Color(0.13, 0.09, 0.06))
+	skull(k, K.HIPS, hi + Vector3(0, 0.045, -0.155), 0.055)
+	rags(k, r, Color(0.12, 0.05, 0.045), 1.08, 0.3)
+	chain(k, K.HIPS, [hi + Vector3(-0.16, 0.05, -0.08), hi + Vector3(-0.12, -0.07, -0.16), hi + Vector3(-0.03, 0.03, -0.165)])
+	pouch(k, K.HIPS, hi + Vector3(0.12, 0.03, -0.13), Vector3(0.065, 0.085, 0.038), Color(0.17, 0.13, 0.09), Vector3(0, -32, 0))
+	k.blood.append_array([[c + Vector3(0.08, 0.14, -0.15), 0.12], [h + Vector3(0, -0.09, -0.1), 0.07], [m(r.kn, 1) + Vector3(0, -0.1, -0.06), 0.12]])
 	return k
 
-func plates(k: K, r: Dictionary, w: float, W: Color) -> void:
-	## Shoulder and shin plates shared by the fighters; tinted with the player's colour.
-	for s in [-1, 1]:
-		var sh := m(r.sh, s); var kn := m(r.kn, s); var an := m(r.an, s)
-		k.layer("paint", 0.013 * maxf(1, w * 0.85), 0.012)
-		k.ell(side(3, s), sh + Vector3(0.03 * s, 0.02, 0) * w, Vector3(0.092, 0.08, 0.102) * w, W, Vector3(0, 0, -18 * s))
-		k.slab(side(10, s), kn.lerp(an, 0.45) + Vector3(0, 0, -0.045 * w), Vector3(0.046, 0.11, 0.03) * w, 0.024, W, Vector3(-4, 0, 0))
-		k.bolt(side(3, s), sh + Vector3(0.12 * s, 0.02, 0) * w, Vector3(s, 0, 0), 0.012 * w)
-
 func heavy() -> K:
+	## Big Berta Lund: a wall of muscle with a mohawk, one eye and an iron jaw.
 	var k := K.new()
 	var r: Dictionary = Rig.RIGS.heavy
-	var W := Color(0.92, 0.92, 0.92)
-	var coat := Color(0.2, 0.19, 0.17)
-	torso(k, r, coat, 1.38, 1.3, 0.05)
-	limbs(k, r, SKIN, Color(0.17, 0.19, 0.24), SKIN, 1.5, 1.28)
-	fist(k, r, Color(0.22, 0.13, 0.07), 1.45)
-	boots(k, r, Color(0.13, 0.11, 0.1), 1.22, true)
-	plates(k, r, 1.45, W)
 	var c: Vector3 = r.chest
 	var h: Vector3 = r.skull
-	# Riot plate over the belly and a slab of back armour
-	k.layer("paint", 0.015, 0.03)
-	k.slab(K.CHEST, c + Vector3(0, 0.12, -0.165), Vector3(0.19, 0.12, 0.035), 0.03, W, Vector3(-8, 0, 0))
-	k.slab(K.HIPS, c + Vector3(0, -0.07, -0.2), Vector3(0.15, 0.07, 0.03), 0.028, W.darkened(0.15), Vector3(8, 0, 0))
-	k.slab(K.CHEST, c + Vector3(0, 0.12, 0.17), Vector3(0.17, 0.16, 0.035), 0.03, W.darkened(0.1))
-	k.text(K.CHEST, "NO", c + Vector3(0, 0.135, -0.206), Vector3(-8, 180, 0), 0.09, Color(0.1, 0.1, 0.1), "paint2")
+	var hi: Vector3 = r.hips
+	var skin := SKIN.darkened(0.08)
+	torso(k, r, Color(0.12, 0.105, 0.095), 1.42, 1.3, 0.02, "leather")
+	limbs(k, r, skin, Color(0.13, 0.135, 0.15), skin, 1.2, 1.3)
+	brawn(k, r, skin, 1.75)
+	fist(k, r, Color(0.12, 0.08, 0.055), 1.55)
+	boots(k, r, Color(0.1, 0.085, 0.08), 1.26)
+	pauldrons(k, r, 1.62, 4)
+	greaves(k, r, 1.32)
+	gauntlets(k, r, 1.6)
+	# A slab of riot armour, dented and riveted
+	k.shard(K.CHEST, "paint", [Vector2(-0.17, 0.13), Vector2(-0.06, 0.1), Vector2(0.06, 0.1), Vector2(0.17, 0.13), Vector2(0.225, 0.02), Vector2(0.15, -0.12), Vector2(0, -0.165), Vector2(-0.15, -0.12), Vector2(-0.225, 0.02)], c + Vector3(0, 0.13, -0.178), Vector3(7, 0, 0), P, 0.05, Vector2(0, 0.0), 1.7)
+	k.shard(K.CHEST, "paint", [Vector2(-0.2, 0.15), Vector2(0.2, 0.15), Vector2(0.23, -0.02), Vector2(0.1, -0.2), Vector2(-0.1, -0.2), Vector2(-0.23, -0.02)], c + Vector3(0, 0.13, 0.17), Vector3(0, 180, 0), P.darkened(0.12), 0.05, Vector2.ZERO, 1.6)
+	skull(k, K.CHEST, c + Vector3(0, 0.145, -0.225), 0.072, Vector3.FORWARD, STEEL.lightened(0.1))
+	for i in 2:
+		k.shard(K.HIPS, "metal", big([Vector2(-0.17, 0.04), Vector2(0, 0.055), Vector2(0.17, 0.04), Vector2(0.14, -0.035), Vector2(0, -0.06), Vector2(-0.14, -0.035)], 1.0 - i * 0.08), c + Vector3(0, -0.045 - i * 0.078, -0.172), Vector3.ZERO, IRON, 0.025, Vector2.ZERO, 2.6)
 	for s in [-1, 1]:
-		for y in [0.03, 0.2]: k.bolt(K.CHEST, c + Vector3(0.165 * s, y, -0.2), Vector3(0, 0, -1), 0.011)
-		k.hose(K.CHEST, "leather", [c + Vector3(0.14 * s, 0.22, -0.18), c + Vector3(0.14 * s, 0.34, -0.03), c + Vector3(0.13 * s, 0.24, 0.17)], 0.02, Color(0.2, 0.13, 0.08))
-	# Head: heavy jaw, red braids, welding goggles pushed up, scar tissue and a toothpick
-	k.layer("skin", 0.0085, 0.022)
-	neck(k, r, SKIN, 1.45)
-	face(k, h, SKIN, 1.12)
-	k.ell(K.HEAD, h + Vector3(0, -0.075, -0.04), Vector3(0.07, 0.045, 0.06), SKIN)
-	eyes(k, h, 1.12, Color(0.2, 0.4, 0.25))
-	var hair := Color(0.52, 0.16, 0.05)
-	k.layer("cloth", 0.0095, 0.02, 0.006, 26)
-	k.ell(K.HEAD, h + Vector3(0, 0.085, 0.03), Vector3(0.095, 0.075, 0.11), hair)
-	k.ell(K.HEAD, h + Vector3(0, 0.03, 0.07), Vector3(0.09, 0.09, 0.07), hair)
+		for y in [0.05, 0.2]: k.bolt(K.CHEST, c + Vector3(0.17 * s, y, -0.148), Vector3(0.4 * s, 0, -1).normalized(), 0.015)
+		k.hose(K.CHEST, "leather", [c + Vector3(0.13 * s, 0.24, -0.17), c + Vector3(0.15 * s, 0.36, -0.03), c + Vector3(0.13 * s, 0.25, 0.18)], 0.022, Color(0.13, 0.085, 0.055))
+		k.spike(side(9, s), "metal", m(r.th, s).lerp(m(r.kn, s), 0.4) + Vector3(0.1 * s, 0, 0), m(r.th, s).lerp(m(r.kn, s), 0.4) + Vector3(0.18 * s, 0.03, 0), 0.02, STEEL)
+	chain(k, K.CHEST, [c + Vector3(-0.2, 0.31, -0.06), c + Vector3(-0.04, 0.02, -0.262), c + Vector3(0.2, -0.05, -0.16)], 0.02)
+	# Head
+	k.layer("skin", 0.0082, 0.016)
+	neck(k, r, skin, 1.7)
+	face(k, h, skin, 1.08)
+	scowl(k, h, skin, 1.08)
+	k.ell(K.HEAD, h + Vector3(0.036, 0.01, -0.082), Vector3(0.036, 0.022, 0.018), Color(0.06, 0.04, 0.04))   # war paint
+	eyes(k, h, 1.08, Color(0.75, 0.1, 0.05))
+	k.shard(K.HEAD, "leather", [Vector2(-0.034, 0.02), Vector2(0.03, 0.028), Vector2(0.032, -0.012), Vector2(0, -0.036), Vector2(-0.03, -0.014)], h + Vector3(-0.034, 0.012, -0.102), Vector3(0, 14, 0), BLACK, 0.012, Vector2.ZERO, 5.0)
+	k.hose(K.HEAD, "leather", [h + Vector3(-0.06, 0.03, -0.092), h + Vector3(0.0, 0.066, -0.1), h + Vector3(0.082, 0.085, -0.04), h + Vector3(0.09, 0.08, 0.05)], 0.006, BLACK)
+	k.shard(K.HEAD, "metal", [Vector2(-0.082, 0.045), Vector2(-0.04, 0.006), Vector2(0.04, 0.006), Vector2(0.082, 0.045), Vector2(0.078, -0.02), Vector2(0.036, -0.05), Vector2(-0.036, -0.05), Vector2(-0.078, -0.02)], h + Vector3(0, -0.085, -0.108), Vector3(-10, 0, 0), STEEL.darkened(0.35), 0.022, Vector2(0, -0.02), 8.0)
 	for s in [-1, 1]:
-		for i in 6: k.ell(K.HEAD if i < 3 else K.CHEST, h + Vector3((0.095 + i * 0.012) * s, -0.02 - i * 0.045, 0.03 - i * 0.012), Vector3(0.027, 0.031, 0.027), hair.darkened(0.08 * (i % 2)))
-		k.lathe(K.HEAD, "metal", [[0.022, 0], [0.034, 0], [0.036, 0.02], [0.03, 0.028], [0.024, 0.02]], h + Vector3(0.042 * s, 0.115, -0.09), BRASS, Vector3(-68, 0, 0), 18)
-		k.lathe(K.HEAD, "gloss", [[0, 0], [0.026, 0]], h + Vector3(0.042 * s, 0.121, -0.106), Color(0.05, 0.12, 0.08), Vector3(-68, 0, 0), 16)
-	k.hose(K.HEAD, "leather", ring(h + Vector3(0, 0.1, 0.01), 0.1, 0.112, 0.0), 0.012, Color(0.2, 0.13, 0.08))
-	k.rod(K.HEAD, "wood", h + Vector3(0.02, -0.068, -0.1), h + Vector3(0.06, -0.075, -0.17), 0.003, Color(0.8, 0.65, 0.4), 6)
-	k.hose(K.HIPS, "leather", ring(r.hips + Vector3(0, 0.05, -0.02), 0.235, 0.2), 0.03, Color(0.2, 0.13, 0.08))
-	k.plate(K.HIPS, "metal", Vector3(0.11, 0.08, 0.02), r.hips + Vector3(0, 0.05, -0.245), BRASS, Vector3.ZERO, 0.012)
-	for i in 6: k.rod(K.HIPS, "paint2", r.hips + Vector3(-0.21 + i * 0.022, 0.03, -0.165 - i * 0.013), r.hips + Vector3(-0.21 + i * 0.022, 0.1, -0.165 - i * 0.013), 0.0095, Color(0.75, 0.1, 0.06), 10)
+		k.spike(K.HEAD, "bone", h + Vector3(0.04 * s, -0.075, -0.112), h + Vector3(0.05 * s, -0.022, -0.128), 0.0105, BONE.lightened(0.1))
+		for i in 2: k.spike(K.HEAD, "metal", h + Vector3((0.01 + i * 0.014) * s, -0.077, -0.124), h + Vector3((0.01 + i * 0.014) * s, -0.052, -0.128), 0.0065, STEEL)
+		for i in 3: k.hose(K.HEAD, "metal", ring(h + Vector3(0.09 * s, -0.012 - i * 0.012, 0.01), 0.008, 0.008), 0.0025, STEEL)
+	var hair := Color(0.42, 0.05, 0.02)
+	k.layer("cloth", 0.009, 0.012, 0.005, 26)
+	for i in 8:   # the mohawk
+		var an := lerpf(-0.75, 1.75, i / 7.0)
+		var d := Vector3(0, cos(an), sin(an))
+		k.cone(K.HEAD, h + Vector3(0, 0.03, 0.01) + d * 0.085, h + Vector3(0, 0.03, 0.01) + d * (0.205 - absf(i - 3) * 0.012) + Vector3(0, 0, 0.02), 0.027, 0.006, hair.lightened(0.07 * (i % 2)))
+	for i in 5: k.ell(K.HEAD if i < 2 else K.CHEST, h + Vector3(0, -0.02 - i * 0.055, 0.115 + i * 0.012), Vector3(0.03, 0.036, 0.03) * (1 - i * 0.08), hair)
+	# Belt
+	k.hose(K.HIPS, "leather", ring(hi + Vector3(0, 0.05, -0.01), 0.24, 0.185), 0.034, Color(0.13, 0.085, 0.055))
+	skull(k, K.HIPS, hi + Vector3(0, 0.045, -0.215), 0.07)
+	rags(k, r, Color(0.13, 0.1, 0.08), 1.42, 0.24)
+	for i in 5: k.rod(K.HIPS, "paint2", hi + Vector3(-0.22 + i * 0.025, 0.02, -0.12 - i * 0.017), hi + Vector3(-0.22 + i * 0.025, 0.11, -0.12 - i * 0.017), 0.011, Color(0.55, 0.06, 0.04), 10)
+	k.blood.append_array([[c + Vector3(-0.09, 0.08, -0.22), 0.15], [h + Vector3(0.05, -0.03, -0.09), 0.045], [m(r.kn, -1) + Vector3(0, -0.12, -0.08), 0.15]])
 	return k
 
 func sniper() -> K:
+	## Silas Quill: a hooded reaper with a skull mask and one burning lens.
 	var k := K.new()
 	var r: Dictionary = Rig.RIGS.sniper
-	var W := Color(0.9, 0.9, 0.9)
-	var coat := Color(0.23, 0.24, 0.18)
-	torso(k, r, coat.darkened(0.25), 0.92, 0.95)
-	limbs(k, r, coat, Color(0.16, 0.15, 0.14), SKIN, 1.02, 0.94)
-	fist(k, r, BLACK)
-	boots(k, r, Color(0.2, 0.15, 0.11))
+	var coat := Color(0.085, 0.085, 0.08)
 	var c: Vector3 = r.chest
 	var h: Vector3 = r.skull
-	# Long coat, open at the front
-	k.layer("cloth", 0.014, 0.05, 0.008, 9)
+	var hi: Vector3 = r.hips
+	torso(k, r, Color(0.13, 0.12, 0.11), 0.98, 0.98)
+	limbs(k, r, coat.lightened(0.03), Color(0.1, 0.095, 0.09), SKIN, 1.06, 0.98)
+	fist(k, r, BLACK, 1.05)
+	boots(k, r, Color(0.12, 0.09, 0.07), 1.04)
+	greaves(k, r, 1.0, P.darkened(0.15))
+	gauntlets(k, r, 1.05)
+	pauldrons(k, r, 0.98, 0)
+	k.layer("cloth", 0.013, 0.03, 0.009, 13)
 	for s in [-1, 1]:
-		k.slab(K.CHEST, c + Vector3(0.1 * s, 0.1, -0.075), Vector3(0.07, 0.17, 0.05), 0.04, coat, Vector3(0, -18 * s, 3 * s))
-		k.cone(K.HIPS, r.hips + Vector3(0.12 * s, 0.1, 0.02), r.hips + Vector3(0.15 * s, -0.02, 0.03), 0.075, 0.08, coat)
-		k.slab(side(9, s), m(r.th, s).lerp(m(r.kn, s), 0.55) + Vector3(0.045 * s, 0, 0.045), Vector3(0.065, 0.21, 0.07), 0.05, coat.darkened(0.06), Vector3(5, 0, 5 * s))
-	k.slab(K.CHEST, c + Vector3(0, 0.1, 0.095), Vector3(0.16, 0.2, 0.045), 0.04, coat)
-	# Hood, scarf in the player's colour, scope over one eye
-	k.layer("skin", 0.0085, 0.02)
-	neck(k, r, SKIN, 0.95)
-	face(k, h, SKIN.lightened(0.08), 0.98)
-	eyes(k, h, 0.98, Color(0.15, 0.35, 0.6))
-	k.layer("cloth", 0.0115, 0.03, 0.005, 14)
-	k.ell(K.HEAD, h + Vector3(0, 0.045, 0.035), Vector3(0.122, 0.132, 0.13), coat)
-	k.ell(K.HEAD, h + Vector3(0, 0.12, 0.09), Vector3(0.05, 0.05, 0.09), coat)
-	k.ell(K.CHEST, c + Vector3(0, 0.29, 0.06), Vector3(0.14, 0.07, 0.1), coat)
-	k.carve(h + Vector3(0, -0.01, -0.1), Vector3(0.088, 0.115, 0.1))
-	k.layer("paint", 0.011, 0.02, 0.006, 16)
-	k.ell(K.CHEST, c + Vector3(0, 0.325, -0.015), Vector3(0.11, 0.05, 0.105), W)
-	k.ell(K.HEAD, h + Vector3(0, -0.075, -0.055), Vector3(0.068, 0.042, 0.058), W)
-	k.slab(K.CHEST, c + Vector3(-0.07, 0.17, -0.135), Vector3(0.035, 0.13, 0.016), 0.014, W.darkened(0.08), Vector3(-6, 6, 4))
+		k.slab(K.CHEST, c + Vector3(0.115 * s, 0.09, -0.07), Vector3(0.058, 0.17, 0.045), 0.03, coat, Vector3(0, -24 * s, 4 * s))
+	k.slab(K.CHEST, c + Vector3(0, 0.1, 0.095), Vector3(0.16, 0.2, 0.04), 0.035, coat)
+	rags(k, r, coat.lightened(0.02), 1.12, 0.66)
+	# Deep pointed hood; nothing human inside
+	k.layer("cloth", 0.0125, 0.03, 0.003)
+	neck(k, r, coat.darkened(0.4), 1.15)
+	k.layer("cloth", 0.0095, 0.022, 0.005, 16)
+	k.ell(K.HEAD, h + Vector3(0, 0.035, 0.02), Vector3(0.122, 0.135, 0.135), coat)
+	k.cone(K.HEAD, h + Vector3(0, -0.02, 0.04), h + Vector3(0, -0.12, 0.05), 0.105, 0.11, coat)
+	k.cone(K.HEAD, h + Vector3(0, 0.1, 0.03), h + Vector3(0, 0.165, -0.085), 0.075, 0.022, coat)
 	for s in [-1, 1]:
-		k.layer("paint", 0.012, 0.012)
-		k.slab(side(4, s), m(r.el, s).lerp(m(r.ha, s), 0.5) + Vector3(0.026 * s, 0, 0), Vector3(0.022, 0.07, 0.04), 0.018, W, Vector3(0, 0, 3 * s))
-	k.lathe(K.HEAD, "metal", [[0, 0], [0.022, 0], [0.024, 0.01], [0.02, 0.03], [0.028, 0.06], [0.03, 0.075], [0.026, 0.078], [0.022, 0.07]], h + Vector3(0.032, 0.012, -0.078), GUN, Vector3(-90, 0, 0), 20)
-	k.lathe(K.HEAD, "glow", [[0, 0], [0.022, 0]], h + Vector3(0.032, 0.012, -0.15), Color(0.2, 0.9, 1), Vector3(-90, 0, 0), 16)
-	k.hose(K.HEAD, "leather", [h + Vector3(0.05, 0.02, -0.085), h + Vector3(0.0, 0.05, -0.1), h + Vector3(-0.08, 0.06, -0.06)], 0.006, BLACK)
-	# Bandolier of long rounds, belt
-	k.hose(K.CHEST, "leather", [c + Vector3(-0.15, 0.3, -0.03), c + Vector3(-0.03, 0.14, -0.15), c + Vector3(0.13, -0.05, -0.12)], 0.015, Color(0.2, 0.14, 0.08))
-	for i in 7:
-		var q: Vector3 = (c + Vector3(-0.09, 0.22, -0.125)).lerp(c + Vector3(0.12, -0.03, -0.14), i / 6.0) + Vector3(0, 0, -0.022)
-		k.rod(K.CHEST, "metal", q, q + Vector3(0.02, 0.055, 0), 0.0075, BRASS, 8, 0.004)
-	k.hose(K.HIPS, "leather", ring(r.hips + Vector3(0, 0.055, 0), 0.165, 0.13), 0.018, Color(0.16, 0.11, 0.07))
-	pouch(k, K.HIPS, r.hips + Vector3(0.12, 0.03, -0.125), Vector3(0.07, 0.08, 0.035), Color(0.25, 0.19, 0.12), Vector3(0, -32, 0))
+		k.cone(K.HEAD, h + Vector3(0.03 * s, 0.14, -0.095), h + Vector3(0.092 * s, -0.01, -0.085), 0.026, 0.03, coat)
+		k.cone(K.HEAD, h + Vector3(0.092 * s, -0.01, -0.085), h + Vector3(0.075 * s, -0.12, -0.04), 0.03, 0.035, coat)
+	k.ell(K.CHEST, c + Vector3(0, 0.3, 0.05), Vector3(0.15, 0.075, 0.11), coat)
+	k.carve(h + Vector3(0, 0.0, -0.105), Vector3(0.075, 0.108, 0.115))
+	k.layer("bone", 0.0065, 0.01, 0.0015, 20)
+	k.ell(K.HEAD, h + Vector3(0, 0.03, -0.02), Vector3(0.072, 0.082, 0.082), BONE)
+	k.slab(K.HEAD, h + Vector3(0, -0.052, -0.05), Vector3(0.043, 0.036, 0.042), 0.014, BONE.darkened(0.1))
+	for s in [-1, 1]:
+		k.ell(K.HEAD, h + Vector3(0.046 * s, -0.016, -0.066), Vector3(0.023, 0.012, 0.024), BONE, Vector3(0, 0, 20 * s))
+		k.ell(K.HEAD, h + Vector3(0.028 * s, 0.038, -0.09), Vector3(0.031, 0.01, 0.014), BONE.darkened(0.15), Vector3(0, 0, 22 * s))
+		k.carve(h + Vector3(0.03 * s, 0.013, -0.106), Vector3(0.021, 0.018, 0.034), Vector3(0, 0, 14 * s))
+	k.carve(h + Vector3(0, -0.02, -0.106), Vector3(0.0085, 0.014, 0.018))
+	k.lathe(K.HEAD, "glow", dome(0.0095), h + Vector3(-0.03, 0.012, -0.08), EMBER, Vector3(-90, 0, 0), 12)
+	k.lathe(K.HEAD, "metal", [[0, 0], [0.022, 0], [0.024, 0.01], [0.02, 0.03], [0.027, 0.05], [0.029, 0.066], [0.025, 0.068], [0.021, 0.06]], h + Vector3(0.031, 0.012, -0.082), GUN, Vector3(-90, 0, 0), 20)
+	k.lathe(K.HEAD, "glow", [[0, 0], [0.021, 0]], h + Vector3(0.031, 0.012, -0.145), EMBER, Vector3(-90, 0, 0), 16)
+	for i in 6:   # teeth
+		var x: float = (i - 2.5) * 0.0125
+		for q in [[-0.05, 0.0], [-0.068, 0.002]]: k.plate(K.HEAD, "bone", Vector3(0.0105, 0.016, 0.01), h + Vector3(x, q[0], -0.093 + absf(x) * 0.35 + q[1]), BONE.lightened(0.15), Vector3.ZERO, 0.003)
+	# Ragged scarf in the player's colour
+	k.layer("paint", 0.0105, 0.016, 0.012, 22)
+	k.ell(K.CHEST, c + Vector3(0, 0.325, -0.015), Vector3(0.128, 0.04, 0.12), P)
+	k.ell(K.CHEST, c + Vector3(0, 0.365, -0.03), Vector3(0.1, 0.034, 0.105), P.darkened(0.15), Vector3(0, 0, 7))
+	for q in [[-0.06, 0.2, 8.0], [-0.015, 0.14, -4.0]]:
+		k.shard(K.CHEST, "paint", [Vector2(-0.034, 0.02), Vector2(0.034, 0.02), Vector2(0.036, -q[1]), Vector2(0.016, -q[1] * 0.82), Vector2(0, -q[1] * 1.15), Vector2(-0.016, -q[1] * 0.86), Vector2(-0.036, -q[1] * 1.05)], c + Vector3(q[0], 0.29, -0.142), Vector3(-4, 0, q[2]), P.darkened(0.2), 0.012, Vector2(0, -q[1] * 0.4), 0.0, 1, 0.96)
+	rounds(k, c + Vector3(-0.14, 0.2, -0.115), c + Vector3(0.0, 0.06, -0.15), c + Vector3(0.13, -0.08, -0.115), 9, 1.15)
+	k.hose(K.HIPS, "leather", ring(hi + Vector3(0, 0.055, 0), 0.172, 0.135), 0.021, Color(0.12, 0.08, 0.055))
+	for i in 3: skull(k, K.HIPS, hi + Vector3(-0.115 + i * 0.075, 0.0 - (i % 2) * 0.015, -0.135 - (0.02 if i else 0.0)), 0.03)
+	k.plate(side(9, 1), "leather", Vector3(0.03, 0.2, 0.05), m(r.th, 1) + Vector3(0.1, -0.1, -0.03), Color(0.1, 0.07, 0.05), Vector3(6, 0, 3))   # knife
+	k.rod(side(9, 1), "wood", m(r.th, 1) + Vector3(0.1, 0.0, -0.04), m(r.th, 1) + Vector3(0.105, 0.09, -0.05), 0.014, Color(0.2, 0.12, 0.07), 10)
+	k.blood.append_array([[c + Vector3(-0.05, 0.12, -0.16), 0.1], [h + Vector3(0.03, -0.05, -0.09), 0.04]])
 	return k
 
 func runner() -> K:
+	## Dash Moreno: lean and mean. Demon mask, crest of dreads, blades on both arms.
 	var k := K.new()
 	var r: Dictionary = Rig.RIGS.runner
-	var W := Color(0.94, 0.94, 0.94)
-	var skin := Color(0.45, 0.28, 0.19)
-	torso(k, r, Color(0.13, 0.13, 0.15), 0.86, 0.9)
-	limbs(k, r, skin, Color(0.12, 0.125, 0.15), skin, 0.94, 0.92)
-	fist(k, r, BLACK, 0.95)
+	var skin := Color(0.36, 0.215, 0.145)
 	var c: Vector3 = r.chest
 	var h: Vector3 = r.skull
-	# Light trainers with glowing soles
+	var hi: Vector3 = r.hips
+	torso(k, r, Color(0.075, 0.075, 0.085), 0.98, 0.95)
+	limbs(k, r, skin, Color(0.085, 0.085, 0.1), skin, 0.8, 0.98)
+	brawn(k, r, skin, 1.14)
+	fist(k, r, BLACK, 1.05)
+	boots(k, r, Color(0.09, 0.085, 0.09), 1.0)
+	greaves(k, r, 0.98)
+	gauntlets(k, r, 1.02, P, false)
 	for s in [-1, 1]:
-		var an := m(r.an, s)
-		var F := side(K.FOOT_R, s)
-		k.layer("paint", 0.011, 0.025)
-		k.ell(F, an + Vector3(0, -0.03, 0.012), Vector3(0.048, 0.05, 0.06), W)
-		k.ell(F, an + Vector3(0, -0.05, -0.08), Vector3(0.047, 0.036, 0.1), W)
-		k.plate(F, "rubber", Vector3(0.098, 0.022, 0.27), an + Vector3(0, -0.082, -0.04), Color(0.85, 0.85, 0.85), Vector3.ZERO, 0.008)
-		k.plate(F, "glow", Vector3(0.1, 0.008, 0.16), an + Vector3(0, -0.081, -0.02), Color(0.1, 1, 0.8), Vector3.ZERO, 0.003)
-		k.hose(side(4, s), "cloth", ring(m(r.ha, s) + Vector3(0, 0.05, 0), 0.038, 0.038), 0.014, Color(0.1, 0.1, 0.1))
-		k.layer("paint", 0.011, 0.012)
-		k.ell(side(10, s), m(r.kn, s) + Vector3(0, 0, -0.04), Vector3(0.05, 0.06, 0.034), W)
-	# Sleeveless racing vest with chevrons
-	k.layer("paint", 0.0125, 0.03, 0.002)
-	k.slab(K.CHEST, c + Vector3(0, 0.13, -0.075), Vector3(0.125, 0.14, 0.05), 0.045, W, Vector3(-5, 0, 0))
-	k.slab(K.CHEST, c + Vector3(0, 0.12, 0.075), Vector3(0.13, 0.16, 0.05), 0.045, W)
-	for i in 3:
-		for s in [-1, 1]: k.plate(K.CHEST, "paint2", Vector3(0.095, 0.017, 0.006), c + Vector3(0.036 * s, 0.17 - i * 0.045, -0.13), Color(0.08, 0.08, 0.09), Vector3(-5, 0, 32 * s), 0.002)
-	# Head: short curls, wraparound visor, headphones
-	k.layer("skin", 0.0085, 0.02)
-	neck(k, r, skin, 0.92)
-	face(k, h, skin, 0.95)
-	k.layer("cloth", 0.009, 0.012, 0.012, 34)
-	k.ell(K.HEAD, h + Vector3(0, 0.08, 0.022), Vector3(0.088, 0.075, 0.1), Color(0.05, 0.04, 0.035))
-	k.ell(K.HEAD, h + Vector3(0, 0.03, 0.055), Vector3(0.08, 0.08, 0.065), Color(0.05, 0.04, 0.035))
-	k.layer("visor", 0.0085, 0.01)
-	k.ell(K.HEAD, h + Vector3(0, 0.012, -0.045), Vector3(0.083, 0.026, 0.064), Color(1, 1, 1))
+		var ha := m(r.ha, s); var el := m(r.el, s); var sh := m(r.sh, s)
+		for i in 2:   # blades along the forearm, past the knuckles
+			var z := (i - 0.5) * 0.034
+			k.plate(side(4, s), "metal", Vector3(0.007, 0.13, 0.02), el.lerp(ha, 0.72) + Vector3(0.068 * s, 0, z), IRON, Vector3.ZERO, 0.003)
+			k.spike(side(4, s), "metal", el.lerp(ha, 0.8) + Vector3(0.068 * s, 0, z), ha + Vector3(0.062 * s, -0.24, z * 1.3), 0.0125, STEEL.lightened(0.25))
+		# One light plate per shoulder, wraps round the arms
+		k.shard(side(3, s), "paint", big(PAULDRON, 0.88), sh + Vector3(0.062 * s, 0.035, 0), Vector3(24, -90 * s, 0), P, 0.04, Vector2.ZERO, 4.0, s)
+		k.spike(side(3, s), "metal", sh + Vector3(0.09 * s, 0.05, 0), sh + Vector3(0.17 * s, 0.11, 0), 0.016, STEEL)
+		for i in 4: k.hose(side(3, s), "cloth", ring(sh.lerp(el, 0.62 + i * 0.07), 0.05, 0.053, 0.006), 0.009, Color(0.33, 0.28, 0.22))
+		k.shard(K.CHEST, "paint", [Vector2(0.006, 0.07), Vector2(0.085, 0.1), Vector2(0.13, 0.03), Vector2(0.07, -0.06), Vector2(0.006, -0.14)], c + Vector3(0, 0.16, -0.118), Vector3(8, 0, 0), P, 0.036, Vector2(0.06, 0.02), 3.5, s)
+		k.shard(K.CHEST, "paint", [Vector2(0.006, 0.12), Vector2(0.1, 0.1), Vector2(0.12, 0.0), Vector2(0.006, -0.16)], c + Vector3(0, 0.13, 0.115), Vector3(0, 180, 0), P.darkened(0.12), 0.03, Vector2(0.05, 0.02), 3.0, -s)
+		k.shard(side(9, s), "metal", [Vector2(-0.05, 0.08), Vector2(0.045, 0.1), Vector2(0.05, -0.02), Vector2(0.01, -0.11), Vector2(-0.04, -0.05)], m(r.th, s).lerp(m(r.kn, s), 0.45) + Vector3(0.026 * s, 0, -0.08), Vector3(4, -26 * s, 0), IRON, 0.028, Vector2(0, 0.02), 6.0, s)
+	# Head: glaring eyes over a demon's jaw
+	k.layer("skin", 0.0078, 0.015)
+	neck(k, r, skin, 1.12)
+	face(k, h, skin, 0.96)
+	scowl(k, h, skin, 0.96)
+	eyes(k, h, 0.96, Color(0.6, 0.12, 0.0), true)
 	for s in [-1, 1]:
-		k.lathe(K.HEAD, "paint", [[0, 0], [0.036, 0], [0.04, 0.008], [0.036, 0.026], [0.02, 0.03], [0, 0.03]], h + Vector3(0.078 * s, 0.0, 0.012), W, Vector3(0, 0, -90 * s), 20)
-	k.hose(K.HEAD, "rubber", [h + Vector3(0.095, 0.02, 0.012), h + Vector3(0.075, 0.13, 0.015), h + Vector3(0, 0.168, 0.018), h + Vector3(-0.075, 0.13, 0.015), h + Vector3(-0.095, 0.02, 0.012)], 0.01, BLACK)
-	k.hose(K.HIPS, "leather", ring(r.hips + Vector3(0, 0.05, 0), 0.15, 0.115), 0.015, Color(0.1, 0.1, 0.1))
-	pouch(k, K.HIPS, r.hips + Vector3(0, 0.04, -0.125), Vector3(0.13, 0.065, 0.045), Color(0.12, 0.12, 0.14))
+		k.shard(K.HEAD, "paint", [Vector2(0.0, 0.03), Vector2(0.05, 0.022), Vector2(0.092, 0.05), Vector2(0.086, -0.03), Vector2(0.04, -0.03), Vector2(0.0, -0.012)], h + Vector3(0, -0.032, -0.108), Vector3(4, 0, 0), P, 0.022, Vector2(0.045, 0.004), 7.0, s)
+		k.shard(K.HEAD, "paint", [Vector2(0.0, 0.0), Vector2(0.04, 0.004), Vector2(0.08, 0.02), Vector2(0.055, -0.035), Vector2(0.0, -0.05)], h + Vector3(0, -0.082, -0.1), Vector3(-14, 0, 0), P.darkened(0.2), 0.02, Vector2(0.03, -0.015), 7.0, s)
+		k.spike(K.HEAD, "bone", h + Vector3(0.034 * s, -0.052, -0.118), h + Vector3(0.036 * s, -0.103, -0.134), 0.0095, BONE.lightened(0.15))
+		k.spike(K.HEAD, "bone", h + Vector3(0.052 * s, -0.09, -0.1), h + Vector3(0.06 * s, -0.035, -0.12), 0.009, BONE.lightened(0.1))
+		for i in 2: k.spike(K.HEAD, "bone", h + Vector3((0.008 + i * 0.013) * s, -0.054, -0.126), h + Vector3((0.008 + i * 0.013) * s, -0.078, -0.13), 0.0065, BONE.lightened(0.2))
+	var hair := Color(0.03, 0.025, 0.025)
+	k.layer("cloth", 0.0085, 0.01, 0.006, 34)
+	k.ell(K.HEAD, h + Vector3(0, 0.07, 0.02), Vector3(0.06, 0.072, 0.09), hair)
+	for i in 7:   # dreads swept back from the crest
+		for s in [-1, 0, 1]:
+			var a := h + Vector3(0.024 * s, 0.135 - i * i * 0.0024, -0.05 + i * 0.024)
+			k.cone(K.HEAD, a, a + Vector3(0.026 * s, 0.045 - i * 0.013, 0.085 + i * 0.005), 0.0145, 0.006, hair if (i + s) % 3 else Color(0.3, 0.06, 0.03))
+	k.hose(K.CHEST, "leather", [c + Vector3(0.13, 0.27, -0.05), c + Vector3(0.0, 0.06, -0.155), c + Vector3(-0.13, -0.06, -0.09)], 0.013, Color(0.12, 0.08, 0.055))
+	for i in 4:   # throwing knives
+		var q := (c + Vector3(0.085, 0.185, -0.155)).lerp(c + Vector3(-0.06, 0.005, -0.16), i / 3.0)
+		k.spike(K.CHEST, "metal", q, q + Vector3(-0.028, -0.075, 0.0), 0.0095, STEEL.lightened(0.2))
+		k.rod(K.CHEST, "leather", q, q + Vector3(0.013, 0.035, 0), 0.0065, BLACK, 8)
+	k.hose(K.HIPS, "leather", ring(hi + Vector3(0, 0.05, 0), 0.166, 0.125), 0.02, Color(0.1, 0.075, 0.055))
+	skull(k, K.HIPS, hi + Vector3(0, 0.045, -0.142), 0.045)
+	rags(k, r, Color(0.09, 0.085, 0.09), 1.0, 0.24)
+	chain(k, K.HIPS, [hi + Vector3(0.16, 0.05, -0.06), hi + Vector3(0.12, -0.08, -0.15), hi + Vector3(0.03, 0.03, -0.15)], 0.009)
+	k.blood.append_array([[h + Vector3(0, -0.08, -0.11), 0.06], [c + Vector3(0.06, 0.12, -0.14), 0.1]])
+	for s in [-1, 1]: k.blood.append([m(r.ha, s) + Vector3(0.06 * s, -0.16, 0), 0.1])
 	return k
 
 func w8() -> K:   # HOUSEWARMER: drum-fed grenade launcher

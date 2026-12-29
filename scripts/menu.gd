@@ -14,8 +14,8 @@ var busy := false
 var hero := ""
 var stage: SubViewportContainer = null   # turning 3D model on the fighter screen
 var model: Node3D = null
-var neon: Label = null
 var updater: Updater = null
+var fist: Fist = null   # only on the front page
 
 func _ready() -> void:
 	process_mode = PROCESS_MODE_ALWAYS
@@ -66,22 +66,12 @@ void fragment(){
 	box.custom_minimum_size = Vector2(560, 0)
 	box.add_theme_constant_override("separation", 10)
 	add_child(box)
-	neon = Label.new()
-	neon.text = "Valve Sucks!"
-	neon.add_theme_font_size_override("font_size", 92)
-	neon.add_theme_color_override("font_color", Color(0.75, 1, 0.7))
-	neon.add_theme_color_override("font_outline_color", Color(0.1, 1, 0.15))
-	neon.add_theme_constant_override("outline_size", 10)
-	neon.add_theme_color_override("font_shadow_color", Color(0.05, 1, 0.1, 0.16))
-	neon.add_theme_constant_override("shadow_offset_x", 0)
-	neon.add_theme_constant_override("shadow_offset_y", 0)
-	neon.add_theme_constant_override("shadow_outline_size", 46)
-	neon.rotation_degrees = -7
-	neon.mouse_filter = MOUSE_FILTER_IGNORE
-	add_child(neon)
-	neon.set_anchors_and_offsets_preset(PRESET_CENTER_RIGHT)
-	neon.offset_left = -720
-	neon.offset_top = -40
+	fist = Fist.new()
+	add_child(fist)
+	move_child(fist, 1)   # behind the title and the buttons
+	fist.anchor_left = 0.45
+	fist.anchor_right = 1.0
+	fist.anchor_bottom = 1.0
 	note = Label.new()
 	note.add_theme_font_size_override("font_size", 20)
 	note.add_theme_color_override("font_color", Color(1, 0.8, 0.5))
@@ -96,7 +86,7 @@ func clear(t: String) -> void:
 	title.add_theme_font_size_override("font_size", 120)
 	note.text = ""
 	busy = false
-	neon.visible = false
+	fist.visible = false
 	if stage:
 		stage.queue_free()
 		stage = null
@@ -187,9 +177,17 @@ func main() -> void:
 	button("PLAY LAN", lan)
 	button("OPTIONS", options)
 	button("UPDATE THE GAME", update)
+	button("CREDITS", credits)
 	button("QUIT", func(): pick.emit("quit", null))
 	note.text = "v%s" % Defs.VERSION
-	neon.visible = true
+	fist.visible = true
+
+func credits() -> void:
+	clear("CREDITS")
+	text(Defs.CREDITS)
+	(box.get_child(0) as Label).add_theme_font_size_override("font_size", 44)
+	text("Levels, models, textures and sounds are all made in code.\nBuilt with Godot Engine. Free and open source under the MIT license.\ngithub.com/bjornhellem/bloodknuckle")
+	button("BACK", main).grab_focus()
 
 func update() -> void:
 	## Looks for a newer release and installs it when asked to.
@@ -390,6 +388,7 @@ func options() -> void:
 	slider("Field of view", "fov", 70, 120, 1)
 	slider("Volume", "volume", 0, 1, 0.05)
 	slider("Music", "music", 0, 1, 0.05)
+	choice("SONG", "song", ["mix"] + Defs.TRACKS.keys(), ["DEFAULT (ALL OF THEM)"] + Defs.TRACKS.values())
 	slider("Graphics (0-2)", "quality", 0, 2, 1)
 	toggle("Fullscreen", "fullscreen")
 	toggle("Steady frame rate", "steady")
@@ -401,6 +400,7 @@ func results(s: Dictionary, next := "") -> void:
 	if next == "":
 		text(Story.ENDING % (hero if hero else Defs.HERO))
 	text("Time       %d:%02d\nKills      %d / %d\nSecrets   %d / %d" % [int(s.time) / 60, int(s.time) % 60, s.kills, s.total, s.secrets, s.secrets_total])
+	if next == "": text(Defs.CREDITS.replace("\n", " "))
 	if next != "":
 		button("NEXT: " + LevelData.load_level(next).title, func(): story(next, func(): pick.emit("next", null)))
 	button("MAIN MENU", func(): pick.emit("leave", null))

@@ -65,6 +65,9 @@ func hurt(n: int, from: Vector3) -> void:
 	hurt_a = INF if to.length() < 0.5 else atan2(-to.x, -to.z)
 
 func _process(dt: float) -> void:
+	if is_instance_valid(view.me):
+		var boss = view.world.boss()
+		Sfx.play_music("landlord" if boss and boss.awake and boss.alive else "mix")
 	for l in [lines, kills]:
 		for e in l: e[2] -= dt
 	lines = lines.filter(func(e): return e[2] > 0)

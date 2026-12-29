@@ -7,6 +7,7 @@ var fov := 95.0
 var fighter := 0
 var volume := 0.8
 var music := 0.5
+var song := "mix"     # or the name of one track, which then always plays
 var quality := 1     # 0 low, 1 medium, 2 high
 var fullscreen := false
 var steady := true   # lower the 3D resolution when frames arrive late
@@ -23,7 +24,7 @@ var dice := false          # my own fighter is rolled
 var dice_all := false      # house rule: everybody rolls
 var own := {}        # saved values that the command line covers for this run only: key -> [saved, given]
 var args := {}       # command line: --key=value after "--"
-const SAVED := ["player_name", "sens", "fov", "fighter", "volume", "music", "quality", "steady", "fullscreen", "bots", "bot_skill", "claude", "frag_limit", "arena", "rotate", "chaos", "chaos_every", "sniper", "dice", "dice_all"]
+const SAVED := ["player_name", "sens", "fov", "fighter", "volume", "music", "song", "quality", "steady", "fullscreen", "bots", "bot_skill", "claude", "frag_limit", "arena", "rotate", "chaos", "chaos_every", "sniper", "dice", "dice_all"]
 
 func _enter_tree() -> void:
 	var given := OS.get_cmdline_user_args()

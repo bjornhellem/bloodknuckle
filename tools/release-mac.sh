@@ -1,6 +1,6 @@
 #!/bin/bash
 # Makes and tests the Mac builds on this Mac. With "publish" it also adds them to the draft release that GitHub Actions
-# made for this version, and publishes that. Needs Godot with its macOS export template, and gh for publishing.
+# made for this version, and publishes that. "publish unsigned" does so even if Apple has not approved the builds. Needs Godot with its macOS export template, and gh for publishing.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 R=bjornhellem/bloodknuckle
@@ -13,6 +13,11 @@ tools/export.sh mac
 T=$(mktemp -d); trap 'rm -rf "$T"' EXIT
 for f in dist/*-macos.zip; do ditto -x -k "$f" "$T"; done
 codesign --verify --deep --strict "$T"/*/*.app
+for a in "$T"/*/*.app; do   # would another Mac open it without complaints?
+	spctl -a -t exec -vv "$a" && xcrun stapler validate "$a" && continue
+	echo "macOS would warn about $a"
+	[ "${1:-}" != publish ] || [ "${2:-}" = unsigned ] || exit 1
+done
 tests/smoke.sh "$T/BloodKnuckleServer-$V-macos/start-server.command" "$T/BloodKnuckle-$V-macos/BloodKnuckle.app/Contents/MacOS/BloodKnuckle"
 tests/update.sh "$T/BloodKnuckle-$V-macos" macos
 [ "${1:-}" = publish ] || exit 0

@@ -3,7 +3,7 @@ class_name Defs
 
 const TITLE := "BLOODKNUCKLE"
 const HERO := "Knox Harlan"
-const VERSION := "0.6.0"
+const VERSION := "0.7.0"
 const PROTOCOL := 6
 const TICK := 1.0 / 60.0
 
@@ -159,6 +159,9 @@ static func clean(s: String, n: int) -> String:
 		if out.length() >= n:
 			break
 	return out.strip_edges()
+
+const TRACKS := {eviction="EVICTION NOTICE", foreclosure="FORECLOSURE", landlord="THE LANDLORD", music="NIGHT SHIFT"}
+const CREDITS := "Co-programmed by\nbjornhellem and Claude"
 
 static func drop(d: float) -> float:
 	## How far below the crosshair a rifle bullet is after d metres.

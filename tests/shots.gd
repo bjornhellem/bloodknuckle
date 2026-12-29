@@ -25,6 +25,21 @@ func start(m) -> void:
 	if main.world == null:
 		await get_tree().create_timer(1.5).timeout
 		await snap(dir + "/menu.png")
+		for k in 6:   # the dripping, a little at a time
+			await get_tree().create_timer(0.35).timeout
+			await snap("%s/drip_%d.png" % [dir, k])
+		main.menu.options()
+		var saved := [Cfg.song, Sfx.playing]
+		for k in Defs.TRACKS:   # a press on SONG must be heard at once
+			Cfg.song = k
+			Sfx.play_music("mix")
+			await get_tree().create_timer(0.3).timeout
+			print("song %s: playing %s, at %.2f s" % [k, Sfx.playing if Sfx.music.playing else "nothing", Sfx.music.get_playback_position()])
+		main.menu.options()
+		await snap(dir + "/menu_options.png")
+		Cfg.song = saved[0]
+		main.menu.credits()
+		await snap(dir + "/menu_credits.png")
 		await main.menu.update()
 		await snap(dir + "/menu_update.png")
 		main.menu.fighters(main.menu.difficulty)

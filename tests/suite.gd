@@ -1187,6 +1187,29 @@ func test_snipe() -> void:
 	for i in 5: w.admit(50 + i, "Late%d" % i, 0)
 	ok(w.players.size() <= World.SEATS and w.empty_roof().size() > 0, "bots make room for people: %d players" % w.players.size())
 
+func test_music() -> void:
+	for s in Fist.FROM:   # drops hang, let go without a jump, and are below the screen before the next one
+		var edge: float = s[2] * (Fist.HANG - s[3])
+		var a := Fist.drop(s, edge - 0.001)
+		var b := Fist.drop(s, edge + 0.001)
+		ok(not a.falls and b.falls and absf(a.y - b.y) < 1.0, "a drop lets go smoothly")
+		ok(s[1] + Fist.drop(s, edge + s[2] * (1 - Fist.HANG) - 0.001).y > 1280, "and leaves the screen: %.0f" % (s[1] + Fist.drop(s, edge + s[2] * (1 - Fist.HANG) - 0.001).y))
+	ok(FileAccess.get_file_as_bytes("res://assets/ui/fist.res").size() > 50000, "the fist on the main menu is really there")
+	for n in Sfx.MIX:
+		var s: AudioStreamWAV = load("res://assets/snd/%s.res" % n)
+		ok(s != null and s.get_length() > 15 and s.loop_mode == AudioStreamWAV.LOOP_FORWARD and absf(float(s.loop_end) / s.mix_rate - s.get_length()) < 0.01, "%s loops from end to end" % n)
+		ok(Defs.TRACKS.has(n), "%s has a name" % n)
+		for i in 20: ok(Sfx.pick(n) != n, "never the same track twice in a row")
+
+	var was := Cfg.song
+	Cfg.song = "mix"
+	ok(Sfx.chosen("landlord") == "landlord" and Sfx.chosen("mix") == "mix", "default: a mix, and the boss has a track")
+	Cfg.song = "foreclosure"
+	ok(Sfx.chosen("landlord") == "foreclosure" and Sfx.chosen("mix") == "foreclosure" and Sfx.chosen("") == "", "a chosen song always plays")
+	Cfg.song = "gone"
+	ok(Sfx.chosen("mix") == "mix", "an unknown song means default")
+	Cfg.song = was
+
 func test_update() -> void:
 	var was := Cfg.player_name
 	Cfg.own.player_name = ["Mine", "Guest"]

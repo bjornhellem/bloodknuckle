@@ -85,6 +85,10 @@ GitHub Actions (`.github/workflows/build.yml`) makes the Windows and Linux build
 own system, joins it with the game and lets the game update itself. The Mac builds are made on a Mac. To publish, set the version in
 `scripts/defs.gd` and `project.godot`, push a tag such as `v0.5.0`, then run `tools/release-mac.sh publish`: it makes and tests the
 Mac builds, adds them to the draft release from GitHub and publishes it. Without `publish` it only makes and tests them.
+
+The Mac builds can be signed and notarized, so they open without a detour through the security settings. That takes a *Developer ID
+Application* certificate in the keychain and a notary login saved once with `xcrun notarytool store-credentials bloodknuckle`.
+Without them players must choose *Open Anyway* the first time, and only `tools/release-mac.sh publish unsigned` publishes the builds.
 `export_presets.cfg` describes the builds.
 
 ## Layout
@@ -95,7 +99,12 @@ Mac builds, adds them to the draft release from GitHub and publishes it. Without
 - `scripts/updater.gd` installs new releases; `tests/update.sh` rehearses it with a finished build
 - `scripts/chaos.gd` random events in deathmatch; `scripts/story.gd` the plot
 - `scripts/rig.gd` skeletons and animation; `scripts/models.gd` scenery and materials
-- `tools/` generates all textures, sounds and models (nothing is third-party): `tools/bake.sh [models|textures|sounds] [names]`
+- `tools/` generates all textures, sounds and models (nothing is third-party): `tools/bake.sh [models|textures|sounds|music|art] [names]`
+- `tools/bake_art.gd` draws the fist on the main menu; `scripts/fist.gd` makes it drip
+- `tools/metal.cpp` plays the heavy tracks: guitars, bass and drums, with the riffs written as text
+
+## Credits
+Co-programmed by [bjornhellem](https://github.com/bjornhellem) and Claude.
 
 ## License
 MIT, see [LICENSE](LICENSE).

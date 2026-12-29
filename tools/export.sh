@@ -19,9 +19,19 @@ one() {   # preset, folder, file
 	cp LICENSE dist/work/THIRD_PARTY.txt "dist/work/$2/"
 }
 pack() { (cd dist/work && if [[ $1 == *linux* ]]; then tar czf "../$1.tar.gz" "$1"; else zip -qry "../$1.zip" "$1"; fi); }
+ID=$(security find-identity -v -p codesigning 2>/dev/null | sed -n 's/.*) \([0-9A-F]\{40\}\) "Developer ID Application.*/\1/p' | head -1) || true
+sign() {   # app: signed by the developer and approved by Apple, if this Mac can do that
+	[ -n "$ID" ] || { echo "NOT SIGNED: no Developer ID Application certificate on this computer"; return 0; }
+	codesign --force --options runtime --timestamp --sign "$ID" "$1"
+	xcrun notarytool history --keychain-profile bloodknuckle >/dev/null 2>&1 || { echo "NOT NOTARIZED: no notary login called bloodknuckle"; return 0; }
+	ditto -c -k --keepParent "$1" dist/work/notary.zip
+	xcrun notarytool submit dist/work/notary.zip --keychain-profile bloodknuckle --wait
+	xcrun stapler staple "$1"
+}
 mac() {   # preset, folder
 	one "$1" "$2" app.zip
 	(cd "dist/work/$2" && unzip -q app.zip && rm app.zip)
+	sign "$(echo "dist/work/$2/"*.app)"
 }
 N=BloodKnuckle-$V; S=BloodKnuckleServer-$V
 if [ $W != mac ]; then
