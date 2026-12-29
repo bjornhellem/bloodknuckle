@@ -114,7 +114,7 @@ jobs:
           **Play:** download `BloodKnuckle` for your system and unpack it. **Host without a screen:** take `BloodKnuckleServer`.
           Everybody in a game needs the same version.
 
-          - macOS: not notarized by Apple, so the first time open System Settings > Privacy & Security and choose *Open Anyway*.
+          - macOS: signed and checked by Apple. Say yes when it asks about the local network.
           - Windows: if SmartScreen warns, choose *More info*, then *Run anyway*.
           N
           gh release create --draft "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --verify-tag --title "BloodKnuckle ${GITHUB_REF_NAME#v}" --notes-file ../notes.md --generate-notes BloodKnuckle* SHA256SUMS.txt

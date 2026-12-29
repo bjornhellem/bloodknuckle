@@ -16,6 +16,10 @@ case $2 in
 	windows*) F=$N.zip; 7z a "$F" "$N" >/dev/null; G=$D/home/game/BloodKnuckle.exe; U="$APPDATA/Godot/app_userdata/BloodKnuckle" ;;
 	macos) F=$N.zip; zip -qry "$F" "$N"; G=$D/home/game/BloodKnuckle.app/Contents/MacOS/BloodKnuckle; U="$HOME/Library/Application Support/Godot/app_userdata/BloodKnuckle" ;;
 esac
+if [ "$2" = macos ] && codesign -dvv "$1/BloodKnuckle.app" 2>&1 | grep -q "^Authority=Developer ID Application"; then   # the same, signed by nobody
+	mkdir "$D/web/fake"; cp -R "$N" "$D/web/fake/"; codesign --force --sign - "$D/web/fake/$N/BloodKnuckle.app" 2>/dev/null
+	(cd fake && zip -qry "../fake.zip" "$N"); rm -rf fake; mv "$F" real.zip
+fi
 rm -rf "$D/web/$N"
 json() { "$PY" -c 'import hashlib,json,os,sys
 f=sys.argv[1]; h=hashlib.sha256(open(f,"rb").read()).hexdigest() if sys.argv[2]=="good" else "0"*64
@@ -26,6 +30,12 @@ sleep 2
 rm -f "$U/updated.txt"
 id() { ls -i "$G" | awk '{print $1}'; }
 was=$(id)
+if [ -f fake.zip ]; then
+	mv fake.zip "$F"; json good
+	"$G" --headless --rehearse-update=http://127.0.0.1:27977 >"$D/fake.log" 2>&1 && { echo "accepted a game signed by somebody else"; exit 1; }
+	cat "$D/fake.log"; grep -q "not signed by the maker" "$D/fake.log"; [ "$(id)" = "$was" ]
+	mv real.zip "$F"
+fi
 json bad
 "$G" --headless --rehearse-update=http://127.0.0.1:27977 >"$D/bad.log" 2>&1 && { echo "accepted a wrong checksum"; exit 1; }
 cat "$D/bad.log"; grep -q "does not match" "$D/bad.log"; [ "$(id)" = "$was" ]

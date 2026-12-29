@@ -17,8 +17,8 @@ the power is out until you find the generator: press L for the flashlight. Under
 
 ## Download
 Finished builds are under [Releases](https://github.com/bjornhellem/bloodknuckle/releases); nothing else to install.
-- **macOS** (Apple silicon and Intel): unpack, then open BloodKnuckle. The build is not notarized by Apple, so the first time
-  macOS refuses: go to System Settings > Privacy & Security and choose *Open Anyway*. Say yes when it asks about the local network.
+- **macOS** (Apple silicon and Intel): unpack, then open BloodKnuckle. It is signed and checked by Apple.
+  Say yes when it asks about the local network.
 - **Windows**: unpack and run `BloodKnuckle.exe`. SmartScreen may warn: *More info > Run anyway*. Allow it through the firewall to host.
 - **Linux** (x86-64, Vulkan): unpack and run `./BloodKnuckle`.
 

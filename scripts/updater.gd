@@ -100,6 +100,7 @@ func _process(_dt: float) -> void:
 	if http and http.download_file != "" and size > 0:
 		progress.emit("Downloading %s: %d%%" % [latest, http.get_downloaded_bytes() * 100 / size])
 
+const SIGNED := "-R=anchor apple generic and certificate leaf[field.1.2.840.113635.100.6.1.13] and certificate leaf[subject.OU] = T2CZ3GSEG5"   # Developer ID
 func run(program: String, args: Array) -> bool:
 	## Arguments go directly to the program, not through a shell.
 	var pid := OS.create_process(program, args)
@@ -144,6 +145,9 @@ func unpack(here: String, stage: String) -> String:
 		"macOS":
 			if not await run("/usr/bin/ditto", ["-x", "-k", pack, stage]): return "Could not unpack the new version."
 			if not await run("/usr/bin/codesign", ["--verify", "--deep", "--strict", fresh]): return "The new version is damaged, so it was not installed."
+			# A signed game only makes way for one signed by the same developer. Home-made builds are not signed.
+			if await run("/usr/bin/codesign", ["--verify", SIGNED, here]) and not await run("/usr/bin/codesign", ["--verify", SIGNED, fresh]):
+				return "The new version is not signed by the maker of the game, so it was not installed."
 		"Linux":
 			fresh = stage.path_join(folder).path_join("BloodKnuckle")
 			if not await run("/usr/bin/env", ["tar", "-xzf", pack, "-C", stage, folder + "/BloodKnuckle"]): return "Could not unpack the new version."

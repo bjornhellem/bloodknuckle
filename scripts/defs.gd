@@ -3,7 +3,7 @@ class_name Defs
 
 const TITLE := "BLOODKNUCKLE"
 const HERO := "Knox Harlan"
-const VERSION := "0.7.0"
+const VERSION := "0.7.1"
 const PROTOCOL := 6
 const TICK := 1.0 / 60.0
 
