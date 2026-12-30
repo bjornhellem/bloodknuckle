@@ -417,7 +417,8 @@ static func light(p: Node3D, c: Color, e: float, r: float, shadow := false) -> O
 	l.distance_fade_enabled = true
 	l.distance_fade_begin = 45
 	l.distance_fade_length = 12
-	l.distance_fade_shadow = 24
+	l.distance_fade_shadow = 24 if Cfg.quality > 1 else 17
+	if Cfg.quality < 2: l.omni_shadow_mode = OmniLight3D.SHADOW_DUAL_PARABOLOID   # two pictures per lamp instead of six
 	p.add_child(l)
 	return l
 
@@ -725,6 +726,7 @@ void sky(){
 	e.ssao_enabled = Cfg.quality > 0
 	e.ssao_intensity = 2.5
 	e.ssr_enabled = Cfg.quality > 1
+	e.ssr_max_steps = 32
 	e.volumetric_fog_enabled = Cfg.quality > 1
 	e.volumetric_fog_density = 0.018
 	e.volumetric_fog_albedo = Color(0.8, 0.8, 0.9)
@@ -759,6 +761,37 @@ void fragment(){
 }"""
 		mats["flare"] = s
 	m.material_override = mats["flare"]
+	m.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	parent.add_child(m)
+	return m
+
+static func glint(parent: Node3D) -> MeshInstance3D:
+	## The glare of a scope: a white star with a long streak, always facing the camera. Whoever shows it checks the line of sight.
+	var m := MeshInstance3D.new()
+	var q := QuadMesh.new()
+	q.size = Vector2.ONE
+	m.mesh = q
+	if not mats.has("glint"):
+		var s := ShaderMaterial.new()
+		s.shader = Shader.new()
+		s.shader.code = """
+shader_type spatial;
+render_mode unshaded, blend_add, depth_draw_never, depth_test_disabled, cull_disabled, shadows_disabled, fog_disabled;
+instance uniform float power = 0.0;
+void vertex(){
+	float k=length(MODEL_MATRIX[0].xyz);
+	MODELVIEW_MATRIX=VIEW_MATRIX*mat4(INV_VIEW_MATRIX[0]*k,INV_VIEW_MATRIX[1]*k,INV_VIEW_MATRIX[2]*k,MODEL_MATRIX[3]);
+}
+void fragment(){
+	vec2 p=UV*2.0-1.0; float r=length(p); float edge=smoothstep(1.0,0.55,r);
+	float core=exp(-r*r*90.0)*3.0+exp(-r*9.0)*0.7;
+	float streak=exp(-abs(p.y)*70.0)*exp(-abs(p.x)*3.2)*1.6+exp(-abs(p.x)*90.0)*exp(-abs(p.y)*6.0)*0.9;
+	vec2 d=vec2(p.x+p.y,p.x-p.y)*0.7071; float rays=exp(-abs(d.x)*110.0)*exp(-abs(d.y)*9.0)+exp(-abs(d.y)*110.0)*exp(-abs(d.x)*9.0);
+	float blink=0.8+0.2*sin(TIME*23.0)*sin(TIME*7.0);
+	ALBEDO=(vec3(1.0,0.98,0.92)*core+vec3(0.6,0.8,1.0)*(streak+rays*0.7))*edge*power*blink*3.0;
+}"""
+		mats["glint"] = s
+	m.material_override = mats["glint"]
 	m.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	parent.add_child(m)
 	return m

@@ -117,7 +117,7 @@ func tick(dt: float) -> void:
 		los = p.global_position.distance_to(global_position) < 60 and world.sees(center(), p.eye())
 		if los and not awake:
 			var to := (p.global_position - global_position).normalized()
-			if to.dot(facing()) > 0.2 or global_position.distance_to(p.global_position) < 4:
+			if to.dot(facing()) > 0.2 or global_position.distance_to(p.global_position) < 4 and not p.crouched:
 				wake()
 		if los:
 			seen_t = world.time

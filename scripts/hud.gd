@@ -203,8 +203,8 @@ func _draw() -> void:
 		scores(c)
 	if fade > 0:
 		draw_rect(Rect2(Vector2.ZERO, size), Color(0, 0, 0, minf(1, fade * 1.6)))
-	if Cfg.args.has("fps"):
-		txt("%d fps" % Engine.get_frames_per_second(), Vector2(c.x, 24), 18, Color.WHITE, 1)
+	# Frames per second: small and faint, there for those who look for it
+	draw_string(font, Vector2(c.x - 40, 15), "%d FPS" % Engine.get_frames_per_second(), HORIZONTAL_ALIGNMENT_CENTER, 80, 12, Color(1, 1, 1, 0.38))
 
 func ranking() -> Array:
 	var ps: Array = view.world.players.values()

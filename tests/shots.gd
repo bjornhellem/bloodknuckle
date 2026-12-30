@@ -64,6 +64,10 @@ func start(m) -> void:
 	if not w.level.snipe: p.weapons = range(Defs.SLOTS)
 	for a in p.ammo: p.ammo[a] = 40
 	var i := 0
+	if Cfg.args.has("glint"):
+		await glints(dir)
+		get_tree().quit()
+		return
 	if Cfg.args.has("event"):
 		await events(dir)
 		get_tree().quit()
@@ -108,6 +112,35 @@ func start(m) -> void:
 func snap(path: String) -> void:
 	await RenderingServer.frame_post_draw
 	get_viewport().get_texture().get_image().save_png(path)
+
+func glints(dir: String) -> void:
+	## Somebody on another roof looks past us, near us and at us through a scope: --map=rooftops --host --sniper --glint
+	var w: World = main.world
+	var p: Player = w.players[w.my_pid]
+	var roofs: Array = w.level.areas.values()
+	var q: Player = w.add_player(-900, "Glare", -1, Defs.SHARP)
+	await get_tree().create_timer(4.0).timeout
+	p.shield_t = 99
+	q.shield_t = 99
+	var best := []
+	for a in roofs:
+		for b in roofs:
+			if a != b and w.sees(a + Vector3.UP * 1.6, b + Vector3.UP * 1.6): best.append([a, b])
+	best.sort_custom(func(x, y): return x[0].distance_to(x[1]) < y[0].distance_to(y[1]))
+	for s in [["near", best[0]], ["far", best[-1]]]:
+		w.respawn(q)
+		q.shield_t = 99
+		p.global_position = s[1][0] + Vector3.UP * 0.1
+		q.global_position = s[1][1] + Vector3.UP * 0.1
+		var to: Vector3 = p.eye() - q.eye()
+		main.view.look(atan2(to.x, to.z), atan2(-to.y, Vector2(to.x, to.z).length()))
+		for off in [60.0, 12.0, 0.0]:
+			for k in 40:
+				q.want_weapon = q.weapon
+				q.queue = [[q.last_seq + 1, 0.0, 0.0, atan2(-to.x, -to.z) + deg_to_rad(off), atan2(to.y, Vector2(to.x, to.z).length()), Defs.B_ZOOM, q.weapon, w.time]]
+				await get_tree().physics_frame
+			await snap("%s/glint_%s_%d.png" % [dir, s[0], off])
+		print("glint %s: %.0f m, light %.2f" % [s[0], to.length(), q.aimed_at(main.view.cam.global_position)])
 
 func events(dir: String) -> void:
 	## Every chaos event, a kill greeting, the dice and the score corner.

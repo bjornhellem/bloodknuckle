@@ -50,6 +50,9 @@ var last_hurt := -99.0
 var body: Node3D = null
 var snaps: Array = []
 var is_local := false
+var stride := 0.0
+var fall := 0.0
+var steps := 0              # heard so far
 
 func setup(p_world, id: int, n: String, c: Color, fighter := 0) -> void:
 	world = p_world
@@ -170,6 +173,52 @@ func simulate(cmd: Array, dt: float) -> int:
 						if world.server: world.emit("snd", ["spring", q[0]], false)
 	step_move(dt)
 	return pressed
+
+func din() -> float:
+	## How far a bot hears us, in metres. Crouching makes no sound at all.
+	if crouched: return 0.0
+	var v := Vector2(velocity.x, velocity.z).length()
+	return 9.0 if v > 6 else (5.0 if v > 1 else 2.0)
+
+func tread(dt: float) -> bool:
+	## Footsteps and landings of somebody else: loud when running, soft when walking, none when crouching.
+	var v := minf(Vector2(velocity.x, velocity.z).length(), 11.0)
+	var landed := grounded and fall < -7
+	fall = velocity.y if not grounded else 0.0
+	if not alive or crouched or not grounded or in_water:
+		stride = 1.2   # the first step comes soon after getting up
+		return false
+	stride += v * dt if v > 1 else 0.0
+	if stride < (2.5 if v > 6 else 1.9) and not landed: return false
+	stride = 0.0
+	steps += 1
+	var vol := 0.0 if v > 6 or landed else -11.0
+	if world.view and not world.sees(world.view.cam.global_position, center()): vol -= 4.0   # through a wall
+	Sfx.tread(global_position, vol, {"heavy": 0.78, "runner": 1.16}.get(f.id, 1.0) * (0.8 if landed else 1.0))
+	return true
+
+var glint: MeshInstance3D = null
+func aimed_at(at: Vector3) -> float:
+	## 0..1: how much of the light in our scope reaches somebody there. Full when it points right at them.
+	if not zoomed or not alive: return 0.0
+	var off := rad_to_deg(aim().angle_to(at - eye()))
+	return maxf(smoothstep(6.0, 2.5, off), smoothstep(50.0, 8.0, off) * 0.35)
+
+func show_glint(dt: float) -> void:
+	## The glare of the scope, for those in front of it. It keeps its size at any distance.
+	var cam: Camera3D = world.view.cam if world.view else null
+	var want := aimed_at(cam.global_position) if cam else 0.0
+	if want > 0 and not world.sees(cam.global_position, eye()): want = 0.0
+	if glint == null:
+		if want == 0: return
+		glint = Models.glint(self)
+	var now: float = move_toward(glint.get_meta("p", 0.0), want, dt * 6)
+	glint.set_meta("p", now)
+	glint.visible = now > 0.01
+	if not glint.visible: return
+	glint.global_position = eye() + aim() * 0.5
+	glint.scale = Vector3.ONE * maxf(0.5, glint.global_position.distance_to(cam.global_position) * lerpf(0.05, 0.15, now))
+	glint.set_instance_shader_parameter("power", now)
 
 func pack_move() -> Array:
 	return [global_position, velocity, crouched, grounded, jet_on, jet_fuel, prev_b, light_on, jumps]

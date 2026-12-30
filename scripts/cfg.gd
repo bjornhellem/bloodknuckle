@@ -51,6 +51,9 @@ func _enter_tree() -> void:
 	player_name = Defs.clean(player_name, 16)
 	if args.has("name"): own.player_name = [saved[0], player_name]
 	if args.has("fighter"): own.fighter = [saved[1], fighter]
+	if args.has("quality"):
+		own.quality = [quality, int(args.quality)]
+		quality = int(args.quality)
 
 func rule(key: String) -> bool:
 	## A yes/no house rule; the command line wins: --chaos --chaos=off

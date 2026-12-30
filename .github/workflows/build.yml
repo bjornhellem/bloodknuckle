@@ -114,6 +114,8 @@ jobs:
           **Play:** download `BloodKnuckle` for your system and unpack it. **Host without a screen:** take `BloodKnuckleServer`.
           Everybody in a game needs the same version.
 
+          **New:** hear other players' footsteps and sneak by crouching, scopes glare when somebody aims, a small FPS counter, and a steadier frame rate on busy computers.
+
           - macOS: signed and checked by Apple. Say yes when it asks about the local network.
           - Windows: if SmartScreen warns, choose *More info*, then *Run anyway*.
           N

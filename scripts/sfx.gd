@@ -3,7 +3,9 @@ extends Node
 var bank := {}
 var pool3: Array[AudioStreamPlayer3D] = []
 var pool: Array[AudioStreamPlayer] = []
+var feet: Array[AudioStreamPlayer3D] = []   # footsteps have their own voices, so gunfire cannot cut them off
 var i3 := 0
+var i_feet := 0
 var i2 := 0
 var music: AudioStreamPlayer
 var off := false
@@ -24,6 +26,15 @@ func _ready() -> void:
 		p.max_distance = 70
 		add_child(p)
 		pool3.append(p)
+	for i in 16:
+		var p := AudioStreamPlayer3D.new()
+		p.unit_size = 10
+		p.max_distance = 60
+		p.max_db = 0
+		p.panning_strength = 1.6   # the project halves it, which is vague in headphones
+		p.attenuation_filter_cutoff_hz = 20500   # stays crisp far away
+		add_child(p)
+		feet.append(p)
 	for i in 10:
 		var p := AudioStreamPlayer.new()
 		add_child(p)
@@ -53,6 +64,17 @@ func at(n: String, pos: Vector3, vol := 0.0, vary := 0.08) -> void:
 	p.global_position = pos
 	p.volume_db = vol
 	p.pitch_scale = randf_range(1 - vary, 1 + vary)
+	p.play()
+
+func tread(pos: Vector3, vol: float, pitch: float) -> void:
+	## Somebody else's footstep.
+	if off: return
+	var p := feet[i_feet]
+	i_feet = (i_feet + 1) % feet.size()
+	p.stream = stream("step%d" % (randi() % 4))
+	p.global_position = pos
+	p.volume_db = vol
+	p.pitch_scale = pitch * randf_range(0.94, 1.06)
 	p.play()
 
 func ui(n: String, vol := 0.0, vary := 0.05) -> void:

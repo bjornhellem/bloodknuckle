@@ -828,7 +828,7 @@ func send_chat(text: String) -> void:
 func send_snapshots() -> void:
 	var all := []
 	for p: Player in players.values():
-		var f := (1 if p.alive else 0) | (2 if p.crouched else 0) | (4 if p.jet_on else 0) | (8 if p.grounded else 0) | (16 if p.shield_t > 0 else 0) | (32 if p.light_on else 0)
+		var f := (1 if p.alive else 0) | (2 if p.crouched else 0) | (4 if p.jet_on else 0) | (8 if p.grounded else 0) | (16 if p.shield_t > 0 else 0) | (32 if p.light_on else 0) | (64 if p.zoomed else 0)
 		all.append([p.pid, p.global_position, snappedf(p.yaw, 0.001), snappedf(p.pitch, 0.001), p.weapon, f])
 	for id in multiplayer.get_peers():
 		if players.has(id):
@@ -854,6 +854,7 @@ func on_snapshot(s: Array) -> void:
 		p.jet_on = o[5] & 4
 		p.grounded = o[5] & 8
 		p.light_on = o[5] & 32
+		p.zoomed = o[5] & 64
 		if p.crouched != bool(o[5] & 2):
 			p.crouched = not p.crouched
 			p.set_height(Defs.CROUCH_H if p.crouched else Defs.STAND_H)
@@ -921,10 +922,13 @@ func _process(dt: float) -> void:
 			p.velocity = p.velocity.lerp((p.global_position - was) / maxf(dt, 0.001), 0.3)
 			p.yaw = lerp_angle(a[2], b[2], k)
 			p.pitch = lerpf(a[3], b[3], k)
+			p.in_water = level.water_at(p.global_position + Vector3.UP * minf(1.0, p.height * 0.6))
 		if p.body:
 			p.body.visible = p.alive
 			Models.pose(p.body, p.yaw, p.pitch, p.velocity, p.crouched, p.grounded, p.jet_on, p.weapon, dt)
 			p.show_torch()
+			p.show_glint(dt)
+		p.tread(dt)
 
 # --- Save games ------------------------------------------------------------
 func to_save() -> Dictionary:

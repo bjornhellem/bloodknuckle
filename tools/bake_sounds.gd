@@ -15,7 +15,7 @@ const S := {
 	locked=[0.3, 0.0, 0.5, 160, 130, 0.9, 7, 2.0, 1], secret=[1.0, 0.0, 0.5, 520, 1040, 0.6, 3, 1.0, 0],
 	crack=[0.9, 1.4, 0.2, 80, 30, 0.8, 5, 3.0, 0], splash=[0.5, 0.9, 0.22, 300, 120, 0.2, 7, 1.0, 0],
 	jump=[0.14, 0.4, 0.12, 180, 260, 0.4, 18, 1.0, 0], land=[0.16, 0.5, 0.08, 100, 50, 0.9, 20, 1.5, 0],
-	step=[0.09, 0.6, 0.1, 110, 60, 0.5, 34, 1.0, 0], click=[0.06, 0.5, 0.8, 1800, 900, 0.3, 60, 1.0, 0],
+	click=[0.06, 0.5, 0.8, 1800, 900, 0.3, 60, 1.0, 0],
 	drink=[0.6, 0.6, 0.15, 400, 700, 0.3, 5, 1.0, 0], spawn=[0.7, 0.2, 0.4, 200, 900, 0.7, 4, 1.5, 0],
 	punch=[0.16, 0.9, 0.16, 170, 70, 1.0, 22, 2.5, 0], flame=[0.42, 1.3, 0.14, 90, 60, 0.3, 6, 2.0, 0], thunk=[0.3, 0.7, 0.2, 260, 70, 1.2, 14, 3.0, 0],
 	rail=[0.9, 0.7, 0.6, 1900, 60, 1.1, 5, 3.0, 1], power=[1.4, 0.4, 0.1, 40, 120, 1.2, 1.6, 2.5, 1], slot=[0.7, 0.3, 0.7, 900, 1300, 0.6, 4, 1.5, 1],
@@ -28,6 +28,10 @@ func _init() -> void:
 	DirAccess.make_dir_recursive_absolute("res://assets/snd")
 	var t := Time.get_ticks_msec()
 	var keys := S.keys()
+	for i in 4: tread(i)
+	if "steps" in OS.get_cmdline_user_args():
+		quit()
+		return
 	var g := WorkerThreadPool.add_group_task(func(i): one(keys[i]) if i < keys.size() else [jet, song, rain, rumble][i - keys.size()].call(), keys.size() + 4)
 	WorkerThreadPool.wait_for_group_task_completion(g)
 	print("baked %d sounds in %d ms" % [keys.size() + 4, Time.get_ticks_msec() - t])
@@ -69,6 +73,33 @@ func one(n: String) -> void:
 		var e := exp(-t * p[6]) * minf(1.0, i / 40.0) * minf(1.0, (cnt - i) / 200.0)
 		out[i] = tanh((lp / sqrt(p[2]) * p[1] * 0.7 + s * p[5] * 0.7) * e * p[7]) * 0.8
 	write(n, out)
+
+func tread(n: int) -> void:
+	## A boot on a hard floor: the heel, then the sole. The crackle between 1 and 5 kHz tells the ears where it is.
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 40 + n
+	var cnt := int(0.19 * SR)
+	var out := PackedFloat32Array()
+	out.resize(cnt)
+	var knock := rng.randf_range(170, 230)
+	var toe := rng.randf_range(0.055, 0.075)
+	var hi := 0.0
+	var lo := 0.0
+	var top := 0.0
+	for i in cnt:
+		var t := float(i) / SR
+		var x := rng.randf_range(-1, 1)
+		hi += (x - hi) * 0.72
+		lo += (hi - lo) * 0.24
+		var u := t - toe
+		var heel := exp(-t * 75) * minf(1, t * 1500)
+		var sole := exp(-u * 48) * minf(1, u * 700) * 0.6 if u > 0 else 0.0
+		var s := (hi - lo) * (heel * 1.5 + sole * 1.3) + sin(TAU * knock * t) * exp(-t * 48) * 0.65 + sin(TAU * (62 * t + 1.1 * (1 - exp(-t * 40)))) * exp(-t * 26) * 0.6
+		if u > 0: s += sin(TAU * knock * 1.35 * u) * exp(-u * 60) * 0.3
+		out[i] = tanh(s * 1.7) * minf(1, (cnt - i) / 300.0)
+		top = maxf(top, absf(out[i]))
+	for i in cnt: out[i] *= 0.95 / top
+	write("step%d" % n, out)
 
 func jet() -> void:
 	var out := PackedFloat32Array()

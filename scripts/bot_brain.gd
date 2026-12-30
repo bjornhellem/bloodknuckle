@@ -58,7 +58,7 @@ func look_for_foe() -> void:
 		if d > ((300 if world.level.snipe else 45) if not world.black or p.light_on or world.time - p.shot_at < 0.6 else 13):
 			continue
 		var to := (p.global_position - me.global_position).normalized()
-		if not world.level.snipe and d > 5 and to.dot(Basis(Vector3.UP, yaw) * Vector3.FORWARD) < 0.1 and p != foe:
+		if not world.level.snipe and d > p.din() and to.dot(Basis(Vector3.UP, yaw) * Vector3.FORWARD) < 0.1 and p != foe:
 			continue
 		if not world.sees(me.eye(), p.center()) and not (world.level.snipe and world.sees(me.eye(), p.eye())):
 			continue

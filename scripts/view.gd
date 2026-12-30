@@ -316,13 +316,13 @@ func _process(dt: float) -> void:
 	bob += dt * spd * 1.25
 	if me.grounded and fall_v < -7:
 		land = minf(0.25, -fall_v * 0.014)
-		Sfx.ui("land", -6)
+		if not me.crouched: Sfx.ui("land", -6)
 	fall_v = me.velocity.y if not me.grounded else 0.0
 	land = lerpf(land, 0, 1 - exp(-9 * dt))
 	step_ph += spd * dt
 	if step_ph > 3.1:
 		step_ph = 0
-		Sfx.ui("step", -14, 0.2)
+		if not me.crouched: Sfx.ui("step%d" % (randi() % 4), -19, 0.12)   # softer than everybody else's
 	var eye := me.eye() + me.velocity * ahead + offset + Vector3.UP * (me.step_smooth - land + sin(bob * 2) * 0.025 * minf(1, spd / 6))
 	if not me.alive:
 		dead_t += dt

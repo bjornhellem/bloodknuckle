@@ -992,7 +992,7 @@ func brawl(map: String) -> void:
 			if last.has(q.pid):
 				var d: float = last[q.pid].distance_to(q.global_position)
 				if d < 2: moved[q.pid] = moved.get(q.pid, 0.0) + d
-				idle[q.pid] = idle.get(q.pid, 0) + 1 if d < 0.01 and q.alive else 0
+				idle[q.pid] = idle.get(q.pid, 0) + 1 if d < 0.01 and q.alive and not (w.chaos.live() and w.chaos.kind == "acid" and not w.level.open_sky(q.global_position)) else 0   # waiting under a roof is wise
 				worst = maxi(worst, idle[q.pid])
 			last[q.pid] = q.global_position
 			if idle.get(q.pid, 0) == 90: print("  idle %s cell %s hp %d foe %s goal %s path %s" % [q.pname, q.global_position / 2, q.hp, q.brain.foe.pname + str(q.brain.foe.global_position / 2) if q.brain.foe else "-", q.brain.goal / 2, q.brain.path.slice(0, 2)])
@@ -1187,6 +1187,69 @@ func test_snipe() -> void:
 	for i in 5: w.admit(50 + i, "Late%d" % i, 0)
 	ok(w.players.size() <= World.SEATS and w.empty_roof().size() > 0, "bots make room for people: %d players" % w.players.size())
 
+func walk(q: Player, secs: float, forward: float, buttons := 0) -> int:
+	## Somebody else walks for a while. Returns the steps and landings that could be heard.
+	var was := q.steps
+	for i in int(secs * 60):
+		w.receive_cmds(q.pid, [[q.last_seq + 1, 0.0, -forward if i / 60 % 2 == 0 else forward, 0.0, 0.0, buttons, 1, w.time]])
+		await ticks(1)
+		if not w.visuals: q.tread(Defs.TICK)   # without a screen nobody listens
+	return q.steps - was
+
+func test_sneak() -> void:
+	## Footsteps, silence when crouching, bots that listen, and the glare of a scope.
+	await arena()
+	for i in 4: ok(ResourceLoader.exists("res://assets/snd/step%d.res" % i), "step sound %d" % i)
+	w.chaos.on = false
+	var q := rival(p.global_position, 0)
+	q.hp = 100
+	q.shield_t = 0
+	await walk(q, 0.5, 0)
+	var still := await walk(q, 2, 0)
+	var run := await walk(q, 4, 1)
+	var soft := await walk(q, 4, 1, Defs.B_WALK)
+	await walk(q, 0.5, 0, Defs.B_CROUCH)
+	var low := await walk(q, 4, 1, Defs.B_CROUCH)
+	q.global_position.y += 1.2   # and a drop
+	low += await walk(q, 1.5, 0, Defs.B_CROUCH)
+	print("  heard in 4 s: %d running, %d walking, %d crouching" % [run, soft, low])
+	ok(still == 0, "standing still is silent")
+	ok(run >= 9 and run <= 18, "running is heard")
+	ok(soft >= 5 and soft < run, "walking is heard less")
+	ok(low == 0, "crouching is completely silent")
+	# A bot with its back to us
+	await walk(q, 0.5, 0)
+	var spot := p.global_position + Vector3(0, 0, -4)   # away from the wall
+	var bot := rival(spot, 0)
+	bot.brain = null
+	var ears := BotBrain.new(w, bot, 0.5)
+	q.global_position = spot + Vector3(0, 0, 3.5)   # facing -Z, so this is behind
+	p.alive = false
+	for how in [[false, 8.0, true, "a runner behind it is heard"], [false, 4.0, true, "a walker close behind it is heard"], [true, 3.0, false, "somebody crouching behind it is not"]]:
+		ears.foe = null
+		q.crouched = how[0]
+		q.velocity = Vector3(how[1], 0, 0)
+		ears.look_for_foe()
+		ok((ears.foe == q) == how[2], how[3])
+	ears.foe = null
+	q.global_position = spot + Vector3(0, 0, -3.5)
+	ears.look_for_foe()
+	ok(ears.foe == q, "but it is seen from the front")
+	# The scope
+	var eye := q.eye()
+	q.yaw = 0
+	q.pitch = 0
+	q.zoomed = false
+	ok(q.aimed_at(eye + Vector3(0, 0, -50)) == 0, "no glare without aiming")
+	q.zoomed = true
+	var full := q.aimed_at(eye + Vector3(0, 0, -50))
+	var near := q.aimed_at(eye + Vector3(12, 0, -50))
+	ok(full > 0.95, "full glare for the target")
+	ok(near > 0.1 and near < 0.4, "a glimmer beside it: %.2f" % near)
+	ok(q.aimed_at(eye + Vector3(0, 0, 50)) == 0, "nothing behind the rifle")
+	q.alive = false
+	ok(q.aimed_at(eye + Vector3(0, 0, -50)) == 0, "nor from the dead")
+
 func test_music() -> void:
 	for s in Fist.FROM:   # drops hang, let go without a jump, and are below the screen before the next one
 		var edge: float = s[2] * (Fist.HANG - s[3])
@@ -1307,6 +1370,7 @@ func test_netclient() -> void:
 	print("  %s: %d corrections, saw the other human move %.0f m, hp %d, ammo %d" % [p.pname, w.corrections, seen, p.hp, p.ammo.pistol])
 	ok(w.last_snap > 0, "receives snapshots")
 	ok(seen > 15, "sees the other client move")
+	ok(other != null and other.steps > 5, "hears their footsteps")
 	ok(p.ammo.pistol < 48 or p.deaths > 0, "server registers our shots")
 	ok(big < 25, "prediction agrees with the server (%d visible corrections in 14 s)" % big)
 
@@ -1417,6 +1481,7 @@ func test_edgeclient() -> void:
 	var big := []
 	var maps := {}
 	var up_there := 0
+	var glare := 0
 	var got := []
 	for i in 60 * 40:
 		await ticks(1)
@@ -1436,6 +1501,8 @@ func test_edgeclient() -> void:
 			cmd[5] = Defs.B_ZOOM | (Defs.B_FIRE if i % 90 < 10 else 0)
 			up_there += 1
 			if p.alive and p.zoomed: got = [p.cls, p.weapon]
+			for q in w.players.values():
+				if q != p and q.brain == null and q.zoomed: glare += 1
 		else: top = maxf(top, p.global_position.y)
 		big += w.errors.filter(func(e): return e > 0.3 and e < 3)   # more than that is the host moving us
 		w.errors.clear()
@@ -1444,6 +1511,7 @@ func test_edgeclient() -> void:
 	ok(top > 6, "toast works for guests")
 	ok(big.size() < 25, "pads, wind and milk are predicted correctly")
 	ok(got == [Defs.SHARP, Defs.W.RIFLE], "a sniper with a working scope")
+	ok(glare > 60, "sees that others are aiming")
 
 func test_discover() -> void:
 	var g := await Net.find_games(3.0)
